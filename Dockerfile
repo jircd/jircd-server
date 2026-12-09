@@ -14,7 +14,7 @@
 # build: compiles the server distribution once, on the build machine's own platform. Jars are
 # platform-independent, so a multi-arch image never runs Gradle under emulation.
 # ---------------------------------------------------------------------------------------------
-FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jdk@sha256:ce2ef9d2d67a68de5e196d4de9d743327c44a10b57fe02ec39f572c652cacfd3 AS build
+FROM --platform=$BUILDPLATFORM eclipse-temurin:25-jdk@sha256:eb239215d8ac266fa3bee3a79b24274dcfb53ce7e762d24d2147685435b1aaec AS build
 WORKDIR /src
 COPY . .
 ARG JIRCD_VERSION=
@@ -62,7 +62,7 @@ RUN --mount=type=cache,target=/root/.gradle \
 # native: the experimental variant. The executable links glibc dynamically, so it runs on
 # distroless base (glibc, CA certificates, tzdata; no shell), as nonroot.
 # ---------------------------------------------------------------------------------------------
-FROM gcr.io/distroless/base-debian13:nonroot@sha256:7088bf1cdc94a65af4e0d5ad94518ed489a372dec1ece38ff4411c6c15fb5864 AS native
+FROM gcr.io/distroless/base-debian13:nonroot@sha256:b829eafe301110cc1d4e506c54a34d3bec972934911e26c10cbd2900f85ab252 AS native
 ARG IMAGE_SOURCE=unknown
 ARG IMAGE_REVISION=unknown
 ARG IMAGE_VERSION=unknown
