@@ -15,8 +15,12 @@
  */
 package net.jircd.serverextensions.admin;
 
+import com.password4j.Argon2Function;
+import com.password4j.BcryptFunction;
 import com.password4j.Password;
 import java.util.List;
+import java.util.concurrent.locks.ReentrantLock;
+import java.util.function.Supplier;
 import net.jircd.core.config.ServerConfiguration;
 
 /**
@@ -27,6 +31,8 @@ import net.jircd.core.config.ServerConfiguration;
  * (008-argon2-admin-verification research.md "Password hashing library choice").
  */
 public final class AdminCredentialVerifier {
+
+    private static final ReentrantLock ARGON2_VERIFICATION_LOCK = new ReentrantLock(true);
 
     private AdminCredentialVerifier() {}
 
@@ -47,14 +53,26 @@ public final class AdminCredentialVerifier {
             if (hashedPassword.startsWith("$2a$")
                     || hashedPassword.startsWith("$2b$")
                     || hashedPassword.startsWith("$2y$")) {
-                return Password.check(password, hashedPassword).withBcrypt();
+                return Password.check(password, hashedPassword)
+                        .with(BcryptFunction.getInstanceFromHash(hashedPassword));
             }
             if (hashedPassword.startsWith("$argon2id$")) {
-                return Password.check(password, hashedPassword).withArgon2();
+                return withArgon2Verification(() ->
+                        Password.check(password, hashedPassword)
+                                .with(Argon2Function.getInstanceFromHash(hashedPassword)));
             }
             return false;
-        } catch (IllegalArgumentException malformedOrUnsupportedHash) {
+        } catch (RuntimeException malformedOrUnsupportedHash) {
             return false;
+        }
+    }
+
+    static boolean withArgon2Verification(Supplier<Boolean> verification) {
+        ARGON2_VERIFICATION_LOCK.lock();
+        try {
+            return verification.get();
+        } finally {
+            ARGON2_VERIFICATION_LOCK.unlock();
         }
     }
 }

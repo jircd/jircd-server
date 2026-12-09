@@ -464,7 +464,26 @@ administratorCredentials:
   as disabled.
 - **Credential storage**: `administratorCredentials[].hashedPassword` MUST
   NOT be accepted or stored as plain text — load-time validation MUST
-  reject a value that isn't a recognized hash format (FR-034).
+  accept only bcrypt `$2a$`, `$2b$` or `$2y$` hashes with a two-digit cost
+  from 4 through 16 and a 53-character bcrypt-base64 payload, or Argon2id PHC
+  hashes using version 19 (`v=19`), exactly the `m`, `t`, `p` parameters in
+  that order, unpadded base64 salt decoding to 8–64 bytes, and unpadded base64
+  digest decoding to 4–64 bytes. Argon2id memory
+  (`m`) MUST be at least `8*p` and at most 1,048,576 KiB; iterations (`t`)
+  MUST be 1 through 10; parallelism (`p`) MUST be 1 through 16. Any other
+  version, parameter shape, malformed encoding, or out-of-range value MUST
+  reject startup or the whole reload with an error naming the credential and
+  invalid parameter, without exposing the hash. Rejected reloads leave the
+  active configuration unchanged. OPER verification allocates Argon2id memory
+  on the JVM heap: Password4j retains a parameter-set buffer for the process
+  lifetime. Argon2id verifications MUST be serialized process-wide: concurrent
+  OPERs queue on their own virtual connection threads; a started check runs to
+  completion if its client disconnects. Peak heap is the sum of cached `m`
+  buffers (one per distinct configured parameter set) plus one working copy of
+  the largest `m` (about `2*m` for one set). Parallel attempts can delay a
+  legitimate OPER; the source-address lockout stops repeat failed attempts from
+  one address at its configured threshold. The heap and any container memory
+  limit MUST leave room for these buffers and the rest of the server.
 - **Path equivalence**: an extension state change applied via the
   `EXTENSION` in-band command (Story 6) MUST be observably identical to
   one applied by editing this file's `capabilities` or `server-extensions`

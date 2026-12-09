@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.io.ByteArrayInputStream;
 import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -644,13 +645,13 @@ class ConfigurationLoaderTest {
                         load(
                                 "administratorCredentials:\n"
                                         + "  - username: root\n"
-                                        + "    hashedPassword: \"$argon2i$v=19$m=65536,t=3,p=4$c2FsdA$aGFzaA\"\n"))
+                                        + "    hashedPassword: \"$argon2i$v=19$m=65536,t=3,p=4$c2FsdHNhbHQ$aGFzaA\"\n"))
                 .isInstanceOf(ConfigurationException.class);
         assertThatThrownBy(() ->
                         load(
                                 "administratorCredentials:\n"
                                         + "  - username: root\n"
-                                        + "    hashedPassword: \"$argon2d$v=19$m=65536,t=3,p=4$c2FsdA$aGFzaA\"\n"))
+                                        + "    hashedPassword: \"$argon2d$v=19$m=65536,t=3,p=4$c2FsdHNhbHQ$aGFzaA\"\n"))
                 .isInstanceOf(ConfigurationException.class);
     }
 
@@ -660,8 +661,119 @@ class ConfigurationLoaderTest {
                 load(
                         "administratorCredentials:\n"
                                 + "  - username: root\n"
-                                + "    hashedPassword: \"$argon2id$v=19$m=65536,t=3,p=4$c2FsdA$aGFzaA\"\n");
+                                + "    hashedPassword: \"$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHQ$aGFzaA\"\n");
         assertThat(config.administratorCredentials()).hasSize(1);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(
+            strings = {
+                "$2b$03$CCCCCCCCCCCCCCCCCCCCC.E5YPO9kmyuRGyh0XouQYb4YMJKvyOeW",
+                "$2b$17$CCCCCCCCCCCCCCCCCCCCC.E5YPO9kmyuRGyh0XouQYb4YMJKvyOeW",
+                "$2b$xx$CCCCCCCCCCCCCCCCCCCCC.E5YPO9kmyuRGyh0XouQYb4YMJKvyOeW",
+                "$2b$05$short",
+                "$2b$05$CCCCCCCCCCCCCCCCCCCCC.E5YPO9kmyuRGyh0XouQYb4YMJKvyO!W",
+                "$argon2id$v=19$m=8,t=1,p=0$c2FsdHNhbHQ$aGFzaA",
+                "$argon2id$v=19$m=8,t=1,p=17$c2FsdHNhbHQ$aGFzaA",
+                "$argon2id$v=19$m=8,t=0,p=1$c2FsdHNhbHQ$aGFzaA",
+                "$argon2id$v=19$m=8,t=11,p=1$c2FsdHNhbHQ$aGFzaA",
+                "$argon2id$v=19$m=1048577,t=1,p=1$c2FsdHNhbHQ$aGFzaA",
+                "$argon2id$v=19$m=7,t=1,p=1$c2FsdHNhbHQ$aGFzaA",
+                "$argon2id$v=19$m=1024,t=1$c2FsdHNhbHQ$aGFzaA",
+                "$argon2id$v=19$m=8,t=1,p=1,x=2$c2FsdHNhbHQ$aGFzaA",
+                "$argon2id$v=18$m=8,t=1,p=1$c2FsdHNhbHQ$aGFzaA",
+                "$argon2id$m=8,t=1,p=1$c2FsdHNhbHQ$aGFzaA",
+                "$argon2id$v=19$m=8,t=1,p=1$!$aGFzaA",
+                "$argon2id$v=19$m=8,t=1,p=1$c2FsdHNhbHQ$!",
+                "$argon2id$v=19$m=8,t=1,p=1$AAAAAAAAAAB$AAAAAA"
+            })
+    void rejectsMalformedOrOutOfBoundsCredentialHashes(String hash) {
+        assertThatThrownBy(() -> load(credentialYaml(hash)))
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessageContaining("administratorCredentials.root.hashedPassword")
+                .hasMessageNotContaining(hash);
+    }
+
+    @Test
+    void acceptsBcryptCostsWithinSupportedBounds() throws Exception {
+        String vector = "$2a$05$CCCCCCCCCCCCCCCCCCCCC.E5YPO9kmyuRGyh0XouQYb4YMJKvyOeW";
+        for (int cost : new int[] {4, 12, 16}) {
+            assertThat(
+                            load(credentialYaml(
+                                            "$2b$"
+                                                    + String.format("%02d", cost)
+                                                    + "$"
+                                                    + vector.substring(7)))
+                                    .administratorCredentials())
+                    .hasSize(1);
+        }
+    }
+
+    @Test
+    void acceptsArgon2idAtSupportedBoundsWithoutAllocatingFunction() throws Exception {
+        for (String hash :
+                new String[] {
+                    "$argon2id$v=19$m=8,t=1,p=1$c2FsdHNhbHQ$aGFzaA",
+                    "$argon2id$v=19$m=1048576,t=10,p=16$"
+                            + Base64.getEncoder().withoutPadding().encodeToString(new byte[64])
+                            + "$"
+                            + Base64.getEncoder().withoutPadding().encodeToString(new byte[64])
+                }) {
+            assertThat(load(credentialYaml(hash)).administratorCredentials()).hasSize(1);
+        }
+    }
+
+    @Test
+    void acceptsSaltAndDigestLengthBoundsAndRejectsValuesOutsideThem() throws Exception {
+        for (int length : new int[] {8, 64}) {
+            String encoded = Base64.getEncoder().withoutPadding().encodeToString(new byte[length]);
+            String hash = "$argon2id$v=19$m=8,t=1,p=1$" + encoded + "$" + encoded;
+            assertThat(load(credentialYaml(hash)).administratorCredentials()).hasSize(1);
+        }
+
+        for (int saltLength : new int[] {7, 65}) {
+            String salt = Base64.getEncoder().withoutPadding().encodeToString(new byte[saltLength]);
+            String hash = "$argon2id$v=19$m=8,t=1,p=1$" + salt + "$" + "aGFzaA";
+            assertThatThrownBy(() -> load(credentialYaml(hash)))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessageContaining(
+                            "Argon2id salt must be unpadded base64 encoding 8 to 64 bytes")
+                    .hasMessageNotContaining(hash);
+        }
+
+        for (int digestLength : new int[] {3, 65}) {
+            String digest =
+                    Base64.getEncoder().withoutPadding().encodeToString(new byte[digestLength]);
+            String hash = "$argon2id$v=19$m=8,t=1,p=1$c2FsdHNhbHQ$" + digest;
+            assertThatThrownBy(() -> load(credentialYaml(hash)))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessageContaining(
+                            "Argon2id digest must be unpadded base64 encoding 4 to 64 bytes")
+                    .hasMessageNotContaining(hash);
+        }
+    }
+
+    @Test
+    void credentialErrorsNameTheUsernameAndRejectedParameterWithoutTheHash() {
+        String expensiveBcrypt = "$2b$17$CCCCCCCCCCCCCCCCCCCCC.E5YPO9kmyuRGyh0XouQYb4YMJKvyOeW";
+        assertThatThrownBy(() -> load(credentialYaml(expensiveBcrypt)))
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessageContaining("administratorCredentials.root.hashedPassword")
+                .hasMessageContaining("bcrypt cost must be between 4 and 16")
+                .hasMessageNotContaining(expensiveBcrypt);
+
+        String invalidParallelism = "$argon2id$v=19$m=8,t=1,p=0$c2FsdHNhbHQ$aGFzaA";
+        assertThatThrownBy(() -> load(credentialYaml(invalidParallelism)))
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessageContaining("administratorCredentials.root.hashedPassword")
+                .hasMessageContaining("Argon2id p must be between 1 and 16")
+                .hasMessageNotContaining(invalidParallelism);
+    }
+
+    private static String credentialYaml(String hash) {
+        return "administratorCredentials:\n  - username: root\n    hashedPassword: \""
+                + hash
+                + "\"\n";
     }
 
     @Test
@@ -679,7 +791,7 @@ class ConfigurationLoaderTest {
                   admin: enabled
                 administratorCredentials:
                   - username: root-admin
-                    hashedPassword: "$2b$10$abcdefghijklmnopqrstuv"
+                    hashedPassword: "$2b$10$CCCCCCCCCCCCCCCCCCCCC.E5YPO9kmyuRGyh0XouQYb4YMJKvyOeW"
                 """;
         ServerConfiguration config = load(yaml);
         assertThat(config.serverName()).isEqualTo("irc.example.net");

@@ -50,9 +50,6 @@ public final class ConfigurationLoader {
     private static final String WHO_MASK_ENABLED_KEY = "whoMaskEnabled";
     private static final String OPER_REQUIRE_TLS_KEY = "operRequireTls";
 
-    private static final Set<String> BASE_64_HASH_PREFIXES =
-            Set.of("$2a$", "$2b$", "$2y$", "$argon2id$");
-
     private final Set<String> knownCapabilityIds;
     private final Set<String> knownServerExtensionIds;
     private final Supplier<ReplyBudgetCatalog> discoveredReplyCatalog;
@@ -677,13 +674,9 @@ public final class ConfigurationLoader {
             String username = requiredString(map.get("username"), path + ".username");
             String hashedPassword =
                     requiredString(map.get("hashedPassword"), path + ".hashedPassword");
-            if (BASE_64_HASH_PREFIXES.stream().noneMatch(hashedPassword::startsWith)) {
-                throw new ConfigurationException(
-                        "administratorCredentials."
-                                + username
-                                + ".hashedPassword is not a recognized hash format"
-                                + " (plain-text or unrecognized credential storage is rejected)");
-            }
+            String validationError =
+                    AdministratorCredentialHash.validationError(username, hashedPassword);
+            if (validationError != null) throw new ConfigurationException(validationError);
             credentials.add(
                     new ServerConfiguration.AdministratorCredential(username, hashedPassword));
         }

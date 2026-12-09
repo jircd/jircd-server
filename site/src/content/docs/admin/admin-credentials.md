@@ -15,7 +15,11 @@ administratorCredentials:
     hashedPassword: "$argon2id$v=19$m=15360,t=2,p=1$..."
 ```
 
-Each entry needs a string `username` and `hashedPassword`. A reload applies changes to credentials. A hash that does not start with `$2a$`, `$2b$`, `$2y$` or `$argon2id$` is rejected, at startup and on reload.
+Each entry needs a string `username` and `hashedPassword`. A reload applies changes to credentials. Startup and reload validate the complete supported hash format and its work bounds; an invalid credential rejects startup or the entire reload, leaving the active configuration unchanged. Errors identify the username and invalid parameter without printing the hash.
+
+Accepted bcrypt hashes use `$2a$`, `$2b$` or `$2y$`, with cost 4–16. Accepted Argon2id hashes use PHC version 19 (`v=19`), exactly `m`, `t`, `p` in that order, an unpadded base64 salt decoding to 8–64 bytes, and an unpadded base64 digest decoding to 4–64 bytes. Memory `m` must be at least `8*p` and at most 1,048,576 KiB (1 GiB); iterations `t` must be 1–10; parallelism `p` must be 1–16. Password4j 1.8.4 defaults to a 64-byte salt and 32-byte digest; the [reference `argon2` CLI](https://github.com/P-H-C/phc-winner-argon2#command-line-utility) requires at least an 8-byte salt and defaults to a 32-byte digest.
+
+OPER work increases with bcrypt cost and Argon2id memory and iterations, so a larger setting makes each OPER attempt slower. Password4j retains one full `m` buffer per distinct Argon2id parameter set across configured admin hashes for the life of the process. Argon2id checks serialize process-wide. Peak heap is the sum of those cached buffers plus one working copy of the largest `m` (about `2 × m` for a single parameter set). Concurrent OPERs queue on their own virtual connection threads; a check already started runs to completion if its client disconnects. Parallel attempts can delay a legitimate OPER, while the source-address lockout stops repeat failed attempts from one address at the configured threshold. The heap (`-Xmx`) or container memory limit must leave room for cached buffers, one working copy, and the server. The Docker image sets `-XX:MaxRAMPercentage=75` and has no fixed `-Xmx`; no deployment memory limit is configured in `deploy/`. Avoid configuring many distinct Argon2id parameter sets, especially at high memory values.
 
 ## Generate a hash
 
@@ -40,7 +44,7 @@ $2b$10$...
 jshell> /exit
 ```
 
-`readPassword` prompts without echoing the password or adding it to JShell's command history. Concise feedback prevents JShell from displaying variable values; the two explicit print calls show only the hashes. Run this in an interactive terminal where `System.console()` is available. Paste either printed value into that credential's `hashedPassword` field. Verification uses Password4j's default parameters, so only hashes generated with the defaults shown here verify: the default Argon2id parameters or bcrypt cost 10. ([#175](https://github.com/jircd/jircd-server/issues/175)) Only the `$argon2id$` Argon2 variant is accepted: `$argon2i$` and `$argon2d$` hashes are rejected at startup, not silently ignored.
+`readPassword` prompts without echoing the password or adding it to JShell's command history. Concise feedback prevents JShell from displaying variable values; the two explicit print calls show only the hashes. Run this in an interactive terminal where `System.console()` is available. Paste either printed value into that credential's `hashedPassword` field. OPER verification uses the parameters encoded in the hash, so hashes generated with other bcrypt costs or Argon2id parameters also work. Only the `$argon2id$` Argon2 variant is accepted: `$argon2i$` and `$argon2d$` hashes are rejected at startup, not silently ignored.
 
 Password4j may print WARN lines about missing `psw4j.properties`; they are harmless for these default hash calls.
 
