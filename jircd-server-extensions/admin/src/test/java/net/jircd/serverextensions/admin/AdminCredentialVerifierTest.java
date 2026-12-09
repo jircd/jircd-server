@@ -107,6 +107,8 @@ class AdminCredentialVerifierTest {
                                                             return true;
                                                         })));
         Thread second = null;
+        boolean firstFinished = false;
+        boolean secondFinished = false;
         try {
             await(firstEntered);
             second =
@@ -126,11 +128,13 @@ class AdminCredentialVerifierTest {
             assertThat(secondCompleted.getCount()).isEqualTo(1);
         } finally {
             releaseFirst.countDown();
-            first.join(Duration.ofSeconds(5));
+            firstFinished = first.join(Duration.ofSeconds(5));
             if (second != null) {
-                second.join(Duration.ofSeconds(5));
+                secondFinished = second.join(Duration.ofSeconds(5));
             }
         }
+        assertThat(firstFinished).isTrue();
+        assertThat(secondFinished).isTrue();
         assertThat(first.isAlive()).isFalse();
         assertThat(second).isNotNull();
         assertThat(second.isAlive()).isFalse();
@@ -161,6 +165,8 @@ class AdminCredentialVerifierTest {
                                                             return true;
                                                         })));
         Thread bcrypt = null;
+        boolean argonFinished = false;
+        boolean bcryptFinishedJoining = false;
         try {
             await(argonEntered);
             bcrypt =
@@ -177,11 +183,13 @@ class AdminCredentialVerifierTest {
             assertThat(bcryptFinished.await(5, TimeUnit.SECONDS)).isTrue();
         } finally {
             releaseArgon.countDown();
-            argon.join(Duration.ofSeconds(5));
+            argonFinished = argon.join(Duration.ofSeconds(5));
             if (bcrypt != null) {
-                bcrypt.join(Duration.ofSeconds(5));
+                bcryptFinishedJoining = bcrypt.join(Duration.ofSeconds(5));
             }
         }
+        assertThat(argonFinished).isTrue();
+        assertThat(bcryptFinishedJoining).isTrue();
         assertThat(argon.isAlive()).isFalse();
         assertThat(bcrypt).isNotNull();
         assertThat(bcrypt.isAlive()).isFalse();
@@ -263,8 +271,7 @@ class AdminCredentialVerifierTest {
                                                             return true;
                                                         })));
 
-        secondCall.join(Duration.ofSeconds(5));
-
+        assertThat(secondCall.join(Duration.ofSeconds(5))).isTrue();
         assertThat(secondCall.isAlive()).isFalse();
         assertThat(completed.getCount()).isZero();
         assertThat(workerFailure.get()).isNull();

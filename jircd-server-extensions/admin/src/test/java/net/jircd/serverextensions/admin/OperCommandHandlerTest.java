@@ -133,13 +133,15 @@ class OperCommandHandlerTest {
             }
             reloader.reload();
             releaseLock.countDown();
-            attempt.join(java.time.Duration.ofSeconds(5));
+            assertThat(attempt.join(java.time.Duration.ofSeconds(5))).isTrue();
             assertThat(session.isAdministrator()).isFalse();
             assertThat(workerFailure.get()).isNull();
         } finally {
             releaseLock.countDown();
-            holder.join(java.time.Duration.ofSeconds(5));
-            if (attempt != null) attempt.join(java.time.Duration.ofSeconds(5));
+            assertThat(holder.join(java.time.Duration.ofSeconds(5))).isTrue();
+            if (attempt != null) {
+                assertThat(attempt.join(java.time.Duration.ofSeconds(5))).isTrue();
+            }
         }
     }
 

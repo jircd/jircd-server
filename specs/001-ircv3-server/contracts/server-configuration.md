@@ -476,19 +476,23 @@ administratorCredentials:
   reject startup or the whole reload with an error naming the credential and
   invalid parameter, without exposing the hash. Rejected reloads leave the
   active configuration unchanged. OPER verification allocates Argon2id memory
-  on the JVM heap: Password4j retains a parameter-set buffer for the process
-  lifetime, keyed by memory, iterations, parallelism, digest length, type and
-  version. The load-time heap estimate MUST sum `m` for every distinct
+  on the JVM heap: Password4j caches each Argon2 function by memory, iterations,
+  parallelism, digest length, type and version and retains its parameter-set
+  buffer and executor for the process lifetime. For `p > 1`, daemon workers are
+  created lazily when a check submits work; up to `min(p, availableProcessors)`
+  remain idle until the JVM shutdown hook stops the executor. `p=1` uses the
+  single-thread path and starts no executor workers. The load-time heap estimate
+  MUST sum `m` for every distinct
   parameter set seen since process start, including sets removed by reload,
   plus one working copy of the largest `m`; it excludes Java array overhead.
   Startup and reload MUST reject a configuration when this estimate exceeds
-  half of `Runtime.maxMemory()`. Argon2id verifications MUST be serialized process-wide: concurrent
-  OPERs queue on their own virtual connection threads; a started check runs to
-  completion if its client disconnects. Peak heap is the sum of cached `m`
-  buffers (one per distinct parameter set seen since process start, including
-  sets removed by reload) plus one working copy of the largest `m` (about
-  `2*m` for one set). Parallel attempts can delay a
-  legitimate OPER; the bounded source-address lockout stops repeat failed
+  half of `Runtime.maxMemory()`. Argon2id verifications MUST be serialized
+  process-wide: a queued OPER waits on its own connection thread; a started
+  check runs to completion if its client disconnects. Peak heap is the sum of
+  cached `m` buffers (one per distinct parameter set seen since process start,
+  including sets removed by reload) plus one working copy of the largest `m`
+  (about `2*m` for one set). Parallel attempts can delay a legitimate OPER;
+  the bounded source-address lockout stops repeat failed
   attempts at its configured threshold for tracked sources. The tracker holds
   at most 10,000 sources; new sources at capacity use per-session failure
   counting as described under OPER protection above. The heap and any container memory

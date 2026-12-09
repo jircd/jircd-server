@@ -94,15 +94,13 @@ final class AdministratorCredentialHash {
             return credential(
                     username,
                     "bcrypt cost must be a two-digit integer between "
-                            + MIN_BCRYPT_COST
-                            + " and "
-                            + MAX_BCRYPT_COST);
+                            + range(MIN_BCRYPT_COST, MAX_BCRYPT_COST));
         }
         int cost = Integer.parseInt(matcher.group(2));
         if (cost < MIN_BCRYPT_COST || cost > MAX_BCRYPT_COST) {
             return credential(
                     username,
-                    "bcrypt cost must be between " + MIN_BCRYPT_COST + " and " + MAX_BCRYPT_COST);
+                    "bcrypt cost must be between " + range(MIN_BCRYPT_COST, MAX_BCRYPT_COST));
         }
         if (!BCRYPT_PAYLOAD.matcher(matcher.group(3)).matches()) {
             return credential(
@@ -198,26 +196,20 @@ final class AdministratorCredentialHash {
             return credential(
                     username,
                     "Argon2id p must be between "
-                            + MIN_ARGON2_PARALLELISM
-                            + " and "
-                            + MAX_ARGON2_PARALLELISM);
+                            + range(MIN_ARGON2_PARALLELISM, MAX_ARGON2_PARALLELISM));
         }
         if (iterations < MIN_ARGON2_ITERATIONS || iterations > MAX_ARGON2_ITERATIONS) {
             return credential(
                     username,
                     "Argon2id t must be between "
-                            + MIN_ARGON2_ITERATIONS
-                            + " and "
-                            + MAX_ARGON2_ITERATIONS);
+                            + range(MIN_ARGON2_ITERATIONS, MAX_ARGON2_ITERATIONS));
         }
         int minimumMemory = ARGON2_MIN_MEMORY_PER_LANE_KIB * parallelism;
         if (memory < minimumMemory || memory > MAX_ARGON2_MEMORY_KIB) {
             return credential(
                     username,
                     "Argon2id m must be between "
-                            + minimumMemory
-                            + " and "
-                            + MAX_ARGON2_MEMORY_KIB
+                            + range(minimumMemory, MAX_ARGON2_MEMORY_KIB)
                             + " KiB (8*p minimum)");
         }
         return null;
@@ -274,5 +266,9 @@ final class AdministratorCredentialHash {
 
     private static String credential(String username, String message) {
         return "administratorCredentials." + username + ".hashedPassword " + message;
+    }
+
+    private static String range(int minimum, int maximum) {
+        return minimum + " and " + maximum;
     }
 }
