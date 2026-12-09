@@ -17,15 +17,21 @@ package net.jircd.serverextensions.admin;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.password4j.Argon2Function;
 import com.password4j.Password;
+import com.password4j.types.Argon2;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.net.Inet6Address;
 import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import net.jircd.core.config.ConfigurationLoader;
 import net.jircd.core.config.ConfigurationReloader;
 import net.jircd.core.extension.ExtensionRegistry;
@@ -39,9 +45,103 @@ import net.jircd.core.session.TagRenderer;
 import net.jircd.core.session.WhowasHistory;
 import net.jircd.protocol.MessageParser;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 class OperCommandHandlerTest {
     private static final String HASH = Password.hash("correct").withBcrypt().getResult();
+    @TempDir Path directory;
+
+    @Test
+    void queuedArgonOperDoesNotGrantAfterCredentialIsRevoked() throws Exception {
+        assertQueuedAttemptNotGrantedAfterReload(false);
+    }
+
+    @Test
+    void queuedArgonOperDoesNotGrantAfterCredentialHashChanges() throws Exception {
+        assertQueuedAttemptNotGrantedAfterReload(true);
+    }
+
+    private void assertQueuedAttemptNotGrantedAfterReload(boolean changeHash) throws Exception {
+        String hash =
+                Password.hash("correct")
+                        .with(Argon2Function.getInstance(8, 1, 1, 32, Argon2.ID))
+                        .getResult();
+        String yaml =
+                "operFailureThreshold: 2\nadministratorCredentials:\n"
+                        + "  - username: root\n    hashedPassword: '"
+                        + hash
+                        + "'\n";
+        Path configFile = directory.resolve("server.yaml");
+        Files.writeString(configFile, yaml);
+        var loader = new ConfigurationLoader(Set.of(), Set.of());
+        var initial = loader.load(configFile);
+        var registry = new ExtensionRegistry();
+        var reloader = new ConfigurationReloader(configFile, loader, registry, initial);
+        var handler =
+                new OperCommandHandler(
+                        () -> "test.local",
+                        reloader,
+                        new DisconnectCleanup(
+                                new NicknameRegistry(),
+                                new ChannelRegistry(),
+                                new WhowasHistory(() -> 100),
+                                registry));
+        CountDownLatch lockHeld = new CountDownLatch(1);
+        CountDownLatch releaseLock = new CountDownLatch(1);
+        AtomicReference<Throwable> workerFailure = new AtomicReference<>();
+        Thread holder =
+                Thread.ofVirtual()
+                        .start(() ->
+                                AdminCredentialVerifier.withArgon2Verification(() -> {
+                                    lockHeld.countDown();
+                                    await(releaseLock);
+                                    return true;
+                                }));
+        Thread attempt = null;
+        try {
+            assertThat(lockHeld.await(5, TimeUnit.SECONDS)).isTrue();
+            ClientSession session = session("queued");
+            attempt =
+                    Thread.ofVirtual()
+                            .start(() -> {
+                                try {
+                                    handler.handle(
+                                            session, MessageParser.parse("OPER root correct"));
+                                } catch (Throwable failure) {
+                                    workerFailure.set(failure);
+                                }
+                            });
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            while (!AdminCredentialVerifier.isArgon2VerificationQueued(attempt)
+                    && System.nanoTime() < deadline) {
+                Thread.onSpinWait();
+            }
+            assertThat(AdminCredentialVerifier.isArgon2VerificationQueued(attempt)).isTrue();
+            if (changeHash) {
+                String replacementHash =
+                        Password.hash("replacement")
+                                .with(Argon2Function.getInstance(8, 1, 1, 32, Argon2.ID))
+                                .getResult();
+                Files.writeString(
+                        configFile,
+                        "operFailureThreshold: 2\nadministratorCredentials:\n"
+                                + "  - username: root\n    hashedPassword: '"
+                                + replacementHash
+                                + "'\n");
+            } else {
+                Files.writeString(configFile, "operFailureThreshold: 2\n");
+            }
+            reloader.reload();
+            releaseLock.countDown();
+            attempt.join(java.time.Duration.ofSeconds(5));
+            assertThat(session.isAdministrator()).isFalse();
+            assertThat(workerFailure.get()).isNull();
+        } finally {
+            releaseLock.countDown();
+            holder.join(java.time.Duration.ofSeconds(5));
+            if (attempt != null) attempt.join(java.time.Duration.ofSeconds(5));
+        }
+    }
 
     @Test
     void absentAddressUsesIndependentConnectionKeysAndStillLimitsOper() throws Exception {
@@ -199,6 +299,17 @@ class OperCommandHandlerTest {
     private static ClientSession session(String id) {
         return new ClientSession(
                 id, "unknown", new RateLimitBucket(20, 10, Clock.systemUTC()), true);
+    }
+
+    private static void await(CountDownLatch latch) {
+        try {
+            if (!latch.await(5, TimeUnit.SECONDS)) {
+                throw new AssertionError("Timed out waiting for test release");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError("Interrupted waiting for test release", e);
+        }
     }
 
     private static OperCommandHandler handler(OperAttemptTracker tracker) throws Exception {

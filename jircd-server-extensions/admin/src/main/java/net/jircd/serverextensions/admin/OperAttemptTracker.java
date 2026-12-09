@@ -86,8 +86,10 @@ final class OperAttemptTracker {
                     entry.count = 0;
                     return Result.SUCCESS;
                 }
-                if (entry.count == 0) {
-                    entry.expiresAt = clock.instant().plusSeconds(windowSeconds);
+                Instant failureTime = clock.instant();
+                if (entry.count == 0 || !failureTime.isBefore(entry.expiresAt)) {
+                    entry.count = 0;
+                    entry.expiresAt = failureTime.plusSeconds(windowSeconds);
                 }
                 entry.count++;
                 return entry.count >= threshold ? Result.FAILURE_LIMIT_REACHED : Result.FAILURE;

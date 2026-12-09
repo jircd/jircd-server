@@ -38,6 +38,11 @@ final class AdministratorCredentialHash {
     private static final int MAX_ARGON2_SALT_LENGTH_BYTES = 64;
     private static final int MIN_ARGON2_DIGEST_LENGTH_BYTES = 4;
     private static final int MAX_ARGON2_DIGEST_LENGTH_BYTES = 64;
+    private static final String ARGON2ID_PREFIX = "$argon2id$";
+    private static final String PARAMETER_SEPARATOR = ",";
+    private static final String MEMORY_PARAMETER = "m=";
+    private static final String ITERATION_PARAMETER = "t=";
+    private static final String PARALLELISM_PARAMETER = "p=";
 
     private static final Pattern BCRYPT = Pattern.compile("\\$(2[aby])\\$([^$]*)\\$([^$]*)");
     private static final Pattern BCRYPT_COST = Pattern.compile("\\d{" + BCRYPT_COST_DIGITS + "}");
@@ -45,7 +50,7 @@ final class AdministratorCredentialHash {
             Pattern.compile("[./A-Za-z0-9]{" + BCRYPT_PAYLOAD_LENGTH + "}");
     private static final Pattern PHC =
             Pattern.compile("\\$argon2id\\$v=(\\d+)\\$([^$]+)\\$([^$]*)\\$([^$]*)");
-    private static final Pattern DECIMAL_INTEGER = Pattern.compile("\\d+");
+    private static final Pattern DECIMAL_INTEGER = Pattern.compile("0|[1-9]\\d*");
     private static final Pattern UNPADDED_BASE64 = Pattern.compile("[A-Za-z0-9+/]+");
 
     private AdministratorCredentialHash() {}
@@ -54,11 +59,29 @@ final class AdministratorCredentialHash {
         if (hash.startsWith("$2a$") || hash.startsWith("$2b$") || hash.startsWith("$2y$")) {
             return validateBcrypt(username, hash);
         }
-        if (hash.startsWith("$argon2id$")) {
+        if (hash.startsWith(ARGON2ID_PREFIX)) {
             return validateArgon2id(username, hash);
         }
         return credential(username, "must use bcrypt ($2a$, $2b$, $2y$) or Argon2id ($argon2id$)");
     }
+
+    static Argon2Parameters argon2Parameters(String hash) {
+        Matcher matcher = PHC.matcher(hash);
+        if (!matcher.matches()) return null;
+        String[] parameters = matcher.group(2).split(PARAMETER_SEPARATOR, -1);
+        if (parameters.length != 3) return null;
+        try {
+            return new Argon2Parameters(
+                    Integer.parseInt(parameters[0].substring(2)),
+                    Integer.parseInt(parameters[1].substring(2)),
+                    Integer.parseInt(parameters[2].substring(2)),
+                    Base64.getDecoder().decode(matcher.group(4)).length);
+        } catch (IllegalArgumentException _) {
+            return null;
+        }
+    }
+
+    record Argon2Parameters(int memory, int iterations, int parallelism, int digestLength) {}
 
     private static String validateBcrypt(String username, String hash) {
         Matcher matcher = BCRYPT.matcher(hash);
@@ -110,7 +133,7 @@ final class AdministratorCredentialHash {
             return parameterError;
         }
 
-        String[] parameters = matcher.group(2).split(",", -1);
+        String[] parameters = matcher.group(2).split(PARAMETER_SEPARATOR, -1);
         Integer memory = parseParameter(parameters[0].substring(2));
         if (memory == null) {
             return credential(username, "Argon2id m must be a decimal integer");
@@ -147,10 +170,10 @@ final class AdministratorCredentialHash {
     }
 
     private static String validateParameterShape(String username, String value) {
-        String[] parameters = value.split(",", -1);
+        String[] parameters = value.split(PARAMETER_SEPARATOR, -1);
         if (parameters.length == 2
-                && parameters[0].startsWith("m=")
-                && parameters[1].startsWith("t=")) {
+                && parameters[0].startsWith(MEMORY_PARAMETER)
+                && parameters[1].startsWith(ITERATION_PARAMETER)) {
             return credential(
                     username,
                     "Argon2id p parameter is required ("
@@ -160,9 +183,9 @@ final class AdministratorCredentialHash {
                             + ")");
         }
         if (parameters.length != 3
-                || !parameters[0].startsWith("m=")
-                || !parameters[1].startsWith("t=")
-                || !parameters[2].startsWith("p=")) {
+                || !parameters[0].startsWith(MEMORY_PARAMETER)
+                || !parameters[1].startsWith(ITERATION_PARAMETER)
+                || !parameters[2].startsWith(PARALLELISM_PARAMETER)) {
             return credential(
                     username, "Argon2id parameters must be exactly m, t, p in that order");
         }
@@ -213,6 +236,11 @@ final class AdministratorCredentialHash {
 
     private static String validateBase64Field(
             String username, String field, String value, int minimumLength, int maximumLength) {
+        int minimumEncodedLength = (4 * minimumLength + 2) / 3;
+        int maximumEncodedLength = (4 * maximumLength + 2) / 3;
+        if (value.length() < minimumEncodedLength || value.length() > maximumEncodedLength) {
+            return base64LengthError(username, field, minimumLength, maximumLength);
+        }
         if (!UNPADDED_BASE64.matcher(value).matches()) {
             return base64LengthError(username, field, minimumLength, maximumLength);
         }

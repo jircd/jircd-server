@@ -20,7 +20,7 @@ import com.password4j.BcryptFunction;
 import com.password4j.Password;
 import java.util.List;
 import java.util.concurrent.locks.ReentrantLock;
-import java.util.function.Supplier;
+import java.util.function.BooleanSupplier;
 import net.jircd.core.config.ServerConfiguration;
 
 /**
@@ -62,17 +62,21 @@ public final class AdminCredentialVerifier {
                                 .with(Argon2Function.getInstanceFromHash(hashedPassword)));
             }
             return false;
-        } catch (RuntimeException malformedOrUnsupportedHash) {
+        } catch (RuntimeException _) {
             return false;
         }
     }
 
-    static boolean withArgon2Verification(Supplier<Boolean> verification) {
+    static boolean withArgon2Verification(BooleanSupplier verification) {
         ARGON2_VERIFICATION_LOCK.lock();
         try {
-            return verification.get();
+            return verification.getAsBoolean();
         } finally {
             ARGON2_VERIFICATION_LOCK.unlock();
         }
+    }
+
+    static boolean isArgon2VerificationQueued(Thread thread) {
+        return ARGON2_VERIFICATION_LOCK.hasQueuedThread(thread);
     }
 }

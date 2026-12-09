@@ -47,12 +47,19 @@ import org.yaml.snakeyaml.error.YAMLException;
  */
 public final class ConfigurationLoader {
 
+    private record ParsedCredentials(
+            List<ServerConfiguration.AdministratorCredential> credentials,
+            Set<AdministratorCredentialHash.Argon2Parameters> parameterSets) {}
+
     private static final String WHO_MASK_ENABLED_KEY = "whoMaskEnabled";
     private static final String OPER_REQUIRE_TLS_KEY = "operRequireTls";
 
     private final Set<String> knownCapabilityIds;
     private final Set<String> knownServerExtensionIds;
     private final Supplier<ReplyBudgetCatalog> discoveredReplyCatalog;
+    private final long maxHeapBytes;
+    private final Set<AdministratorCredentialHash.Argon2Parameters> seenArgon2Parameters =
+            new HashSet<>();
 
     public ConfigurationLoader(
             Set<String> knownCapabilityIds, Set<String> knownServerExtensionIds) {
@@ -67,9 +74,22 @@ public final class ConfigurationLoader {
             Set<String> knownCapabilityIds,
             Set<String> knownServerExtensionIds,
             Supplier<ReplyBudgetCatalog> discoveredReplyCatalog) {
+        this(
+                knownCapabilityIds,
+                knownServerExtensionIds,
+                discoveredReplyCatalog,
+                Runtime.getRuntime().maxMemory());
+    }
+
+    ConfigurationLoader(
+            Set<String> knownCapabilityIds,
+            Set<String> knownServerExtensionIds,
+            Supplier<ReplyBudgetCatalog> discoveredReplyCatalog,
+            long maxHeapBytes) {
         this.knownCapabilityIds = knownCapabilityIds;
         this.knownServerExtensionIds = knownServerExtensionIds;
         this.discoveredReplyCatalog = discoveredReplyCatalog;
+        this.maxHeapBytes = maxHeapBytes;
     }
 
     /**
@@ -120,7 +140,7 @@ public final class ConfigurationLoader {
         return load(yamlInput, null);
     }
 
-    private ServerConfiguration load(InputStream yamlInput, Path configPath)
+    private synchronized ServerConfiguration load(InputStream yamlInput, Path configPath)
             throws ConfigurationException {
         Object rootObj;
         try {
@@ -217,58 +237,61 @@ public final class ConfigurationLoader {
                         knownCapabilityIds,
                         "server-extensions");
 
-        List<ServerConfiguration.AdministratorCredential> credentials =
+        ParsedCredentials parsedCredentials =
                 parseCredentials(root.get("administratorCredentials"));
 
-        return new ServerConfiguration(
-                capabilityStates,
-                serverExtensionStates,
-                listeners,
-                rateLimit,
-                credentials,
-                serverName,
-                nicknameMaxLength,
-                channelNameMaxLength,
-                topicMaxLength,
-                whoMaskEnabled,
-                maxModesPerCommand,
-                operFailureThreshold,
-                positiveIntWithinCeiling(
-                        root,
-                        "operLockoutSeconds",
-                        ServerConfiguration.DEFAULT_OPER_LOCKOUT_SECONDS,
-                        ServerConfiguration.OPER_LOCKOUT_SECONDS_CEILING),
-                root.containsKey(OPER_REQUIRE_TLS_KEY)
-                        && asBoolean(root.get(OPER_REQUIRE_TLS_KEY), OPER_REQUIRE_TLS_KEY),
-                whowasHistorySize,
-                keepAliveFrequencySeconds,
-                sendqLimitBytes,
-                positiveIntWithinCeiling(
-                        root,
-                        "maxConnections",
-                        ServerConfiguration.DEFAULT_MAX_CONNECTIONS,
-                        Integer.MAX_VALUE),
-                positiveIntWithinCeiling(
-                        root,
-                        "maxConnectionsPerIp",
-                        ServerConfiguration.DEFAULT_MAX_CONNECTIONS_PER_IP,
-                        Integer.MAX_VALUE),
-                positiveIntWithinCeiling(
-                        root,
-                        "ipv6ConnectionLimitPrefix",
-                        ServerConfiguration.DEFAULT_IPV6_CONNECTION_LIMIT_PREFIX,
-                        128),
-                parseConnectionLimitOverrides(root),
-                positiveIntWithinCeiling(
-                        root,
-                        "registrationTimeoutSeconds",
-                        ServerConfiguration.DEFAULT_REGISTRATION_TIMEOUT_SECONDS,
-                        ServerConfiguration.REGISTRATION_TIMEOUT_CEILING_SECONDS),
-                optionalText(root, "motdPath"),
-                optionalText(root, "adminName"),
-                optionalText(root, "adminLocation"),
-                optionalText(root, "adminEmail"),
-                LoggingSection.parse(root, configPath));
+        ServerConfiguration configuration =
+                new ServerConfiguration(
+                        capabilityStates,
+                        serverExtensionStates,
+                        listeners,
+                        rateLimit,
+                        parsedCredentials.credentials(),
+                        serverName,
+                        nicknameMaxLength,
+                        channelNameMaxLength,
+                        topicMaxLength,
+                        whoMaskEnabled,
+                        maxModesPerCommand,
+                        operFailureThreshold,
+                        positiveIntWithinCeiling(
+                                root,
+                                "operLockoutSeconds",
+                                ServerConfiguration.DEFAULT_OPER_LOCKOUT_SECONDS,
+                                ServerConfiguration.OPER_LOCKOUT_SECONDS_CEILING),
+                        root.containsKey(OPER_REQUIRE_TLS_KEY)
+                                && asBoolean(root.get(OPER_REQUIRE_TLS_KEY), OPER_REQUIRE_TLS_KEY),
+                        whowasHistorySize,
+                        keepAliveFrequencySeconds,
+                        sendqLimitBytes,
+                        positiveIntWithinCeiling(
+                                root,
+                                "maxConnections",
+                                ServerConfiguration.DEFAULT_MAX_CONNECTIONS,
+                                Integer.MAX_VALUE),
+                        positiveIntWithinCeiling(
+                                root,
+                                "maxConnectionsPerIp",
+                                ServerConfiguration.DEFAULT_MAX_CONNECTIONS_PER_IP,
+                                Integer.MAX_VALUE),
+                        positiveIntWithinCeiling(
+                                root,
+                                "ipv6ConnectionLimitPrefix",
+                                ServerConfiguration.DEFAULT_IPV6_CONNECTION_LIMIT_PREFIX,
+                                128),
+                        parseConnectionLimitOverrides(root),
+                        positiveIntWithinCeiling(
+                                root,
+                                "registrationTimeoutSeconds",
+                                ServerConfiguration.DEFAULT_REGISTRATION_TIMEOUT_SECONDS,
+                                ServerConfiguration.REGISTRATION_TIMEOUT_CEILING_SECONDS),
+                        optionalText(root, "motdPath"),
+                        optionalText(root, "adminName"),
+                        optionalText(root, "adminLocation"),
+                        optionalText(root, "adminEmail"),
+                        LoggingSection.parse(root, configPath));
+        seenArgon2Parameters.addAll(parsedCredentials.parameterSets());
+        return configuration;
     }
 
     /** An optional string setting; absent, null or blank all mean "not configured". */
@@ -662,12 +685,12 @@ public final class ConfigurationLoader {
         return states;
     }
 
-    private static List<ServerConfiguration.AdministratorCredential> parseCredentials(Object raw)
-            throws ConfigurationException {
+    private ParsedCredentials parseCredentials(Object raw) throws ConfigurationException {
         if (raw == null) {
-            return List.of();
+            return new ParsedCredentials(List.of(), Set.of());
         }
         List<ServerConfiguration.AdministratorCredential> credentials = new ArrayList<>();
+        Set<AdministratorCredentialHash.Argon2Parameters> configuredParameters = new HashSet<>();
         for (Object entry : asList(raw, "administratorCredentials")) {
             String path = "administratorCredentials[" + credentials.size() + "]";
             Map<String, Object> map = asMap(entry, path);
@@ -677,10 +700,31 @@ public final class ConfigurationLoader {
             String validationError =
                     AdministratorCredentialHash.validationError(username, hashedPassword);
             if (validationError != null) throw new ConfigurationException(validationError);
+            var parameters = AdministratorCredentialHash.argon2Parameters(hashedPassword);
+            if (parameters != null) configuredParameters.add(parameters);
             credentials.add(
                     new ServerConfiguration.AdministratorCredential(username, hashedPassword));
         }
-        return credentials;
+        Set<AdministratorCredentialHash.Argon2Parameters> allParameters =
+                new HashSet<>(seenArgon2Parameters);
+        allParameters.addAll(configuredParameters);
+        long totalMemoryKib =
+                allParameters.stream()
+                        .mapToLong(AdministratorCredentialHash.Argon2Parameters::memory)
+                        .sum();
+        long largestMemoryKib =
+                allParameters.stream()
+                        .mapToLong(AdministratorCredentialHash.Argon2Parameters::memory)
+                        .max()
+                        .orElse(0);
+        long estimatedBytes = Math.multiplyExact(totalMemoryKib + largestMemoryKib, 1024L);
+        if (estimatedBytes > maxHeapBytes / 2) {
+            throw new ConfigurationException(
+                    "administratorCredentials Argon2id cached memory plus one working copy exceeds half of the maximum heap ("
+                            + (maxHeapBytes / 2)
+                            + " bytes)");
+        }
+        return new ParsedCredentials(List.copyOf(credentials), Set.copyOf(configuredParameters));
     }
 
     private static boolean isSecretKey(Object key) {

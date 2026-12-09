@@ -467,8 +467,9 @@ administratorCredentials:
   accept only bcrypt `$2a$`, `$2b$` or `$2y$` hashes with a two-digit cost
   from 4 through 16 and a 53-character bcrypt-base64 payload, or Argon2id PHC
   hashes using version 19 (`v=19`), exactly the `m`, `t`, `p` parameters in
-  that order, unpadded base64 salt decoding to 8–64 bytes, and unpadded base64
-  digest decoding to 4–64 bytes. Argon2id memory
+  that order with canonical decimal values, canonical unpadded base64 salt
+  decoding to 8–64 bytes, and canonical unpadded base64 digest decoding to
+  4–64 bytes. Argon2id memory
   (`m`) MUST be at least `8*p` and at most 1,048,576 KiB; iterations (`t`)
   MUST be 1 through 10; parallelism (`p`) MUST be 1 through 16. Any other
   version, parameter shape, malformed encoding, or out-of-range value MUST
@@ -476,13 +477,21 @@ administratorCredentials:
   invalid parameter, without exposing the hash. Rejected reloads leave the
   active configuration unchanged. OPER verification allocates Argon2id memory
   on the JVM heap: Password4j retains a parameter-set buffer for the process
-  lifetime. Argon2id verifications MUST be serialized process-wide: concurrent
+  lifetime, keyed by memory, iterations, parallelism, digest length, type and
+  version. The load-time heap estimate MUST sum `m` for every distinct
+  parameter set seen since process start, including sets removed by reload,
+  plus one working copy of the largest `m`; it excludes Java array overhead.
+  Startup and reload MUST reject a configuration when this estimate exceeds
+  half of `Runtime.maxMemory()`. Argon2id verifications MUST be serialized process-wide: concurrent
   OPERs queue on their own virtual connection threads; a started check runs to
   completion if its client disconnects. Peak heap is the sum of cached `m`
-  buffers (one per distinct configured parameter set) plus one working copy of
-  the largest `m` (about `2*m` for one set). Parallel attempts can delay a
-  legitimate OPER; the source-address lockout stops repeat failed attempts from
-  one address at its configured threshold. The heap and any container memory
+  buffers (one per distinct parameter set seen since process start, including
+  sets removed by reload) plus one working copy of the largest `m` (about
+  `2*m` for one set). Parallel attempts can delay a
+  legitimate OPER; the bounded source-address lockout stops repeat failed
+  attempts at its configured threshold for tracked sources. The tracker holds
+  at most 10,000 sources; new sources at capacity use per-session failure
+  counting as described under OPER protection above. The heap and any container memory
   limit MUST leave room for these buffers and the rest of the server.
 - **Path equivalence**: an extension state change applied via the
   `EXTENSION` in-band command (Story 6) MUST be observably identical to

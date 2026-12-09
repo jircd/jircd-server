@@ -100,9 +100,11 @@ class SighupReloadOutcomeTest {
         ConfigurationReloader reloader =
                 reloader(
                         registry,
-                        "administratorCredentials:\n"
-                                + "  - username: root\n"
-                                + "    hashedPassword: \"$argon2id$v=19$m=8,t=1,p=0$c2FsdHNhbHQ$aGFzaA\"\n");
+                        """
+                        administratorCredentials:
+                          - username: root
+                            hashedPassword: "$argon2id$v=19$m=8,t=1,p=0$c2FsdHNhbHQ$aGFzaA"
+                        """);
         ServerConfiguration initial = reloader.current();
 
         assertThatThrownBy(reloader::reload).isInstanceOf(ConfigurationException.class);

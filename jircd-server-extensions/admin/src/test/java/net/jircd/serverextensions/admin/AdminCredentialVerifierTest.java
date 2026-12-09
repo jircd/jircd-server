@@ -85,7 +85,9 @@ class AdminCredentialVerifierTest {
         CountDownLatch firstEntered = new CountDownLatch(1);
         CountDownLatch releaseFirst = new CountDownLatch(1);
         CountDownLatch secondStarted = new CountDownLatch(1);
-        CountDownLatch secondEntered = new CountDownLatch(1);
+        CountDownLatch secondCompleted = new CountDownLatch(1);
+        String validHash = argon2Hash();
+        AtomicReference<Boolean> secondResult = new AtomicReference<>();
         AtomicReference<Throwable> workerFailure = new AtomicReference<>();
         Thread first =
                 Thread.ofVirtual()
@@ -111,20 +113,17 @@ class AdminCredentialVerifierTest {
                     Thread.ofVirtual()
                             .start(() -> {
                                 secondStarted.countDown();
-                                capture(
-                                        workerFailure,
-                                        () ->
-                                                AdminCredentialVerifier.withArgon2Verification(
-                                                        () -> {
-                                                            enter(active, maximumActive);
-                                                            secondEntered.countDown();
-                                                            active.decrementAndGet();
-                                                            return true;
-                                                        }));
+                                try {
+                                    capture(
+                                            workerFailure,
+                                            () -> secondResult.set(verify(validHash, PASSWORD)));
+                                } finally {
+                                    secondCompleted.countDown();
+                                }
                             });
             await(secondStarted);
-            awaitSecondWaitingOrEntered(second, secondEntered);
-            assertThat(secondEntered.getCount()).isEqualTo(1);
+            awaitSecondWaitingOrEntered(second, secondCompleted);
+            assertThat(secondCompleted.getCount()).isEqualTo(1);
         } finally {
             releaseFirst.countDown();
             first.join(Duration.ofSeconds(5));
@@ -135,7 +134,8 @@ class AdminCredentialVerifierTest {
         assertThat(first.isAlive()).isFalse();
         assertThat(second).isNotNull();
         assertThat(second.isAlive()).isFalse();
-        assertThat(secondEntered.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(secondCompleted.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(secondResult.get()).isTrue();
         assertThat(maximumActive.get()).isEqualTo(1);
         assertThat(workerFailure.get()).isNull();
     }

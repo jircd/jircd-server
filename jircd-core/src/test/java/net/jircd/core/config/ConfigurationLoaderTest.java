@@ -21,15 +21,23 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import java.io.ByteArrayInputStream;
 import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Base64;
+import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Stream;
+import net.jircd.core.extension.ExtensionRegistry;
+import net.jircd.core.extension.capability.ReplyBudgetCatalog;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
 class ConfigurationLoaderTest {
+
+    @TempDir Path directory;
 
     private static final Set<String> CAPABILITY_IDS =
             Set.of("message-tags", "server-time", "echo-message");
@@ -674,7 +682,10 @@ class ConfigurationLoaderTest {
                 "$2b$05$short",
                 "$2b$05$CCCCCCCCCCCCCCCCCCCCC.E5YPO9kmyuRGyh0XouQYb4YMJKvyO!W",
                 "$argon2id$v=19$m=8,t=1,p=0$c2FsdHNhbHQ$aGFzaA",
-                "$argon2id$v=19$m=8,t=1,p=17$c2FsdHNhbHQ$aGFzaA",
+                "$argon2id$v=19$m=136,t=1,p=17$c2FsdHNhbHQ$aGFzaA",
+                "$argon2id$v=19$m=08,t=1,p=1$c2FsdHNhbHQ$aGFzaA",
+                "$argon2id$v=19$m=8,t=01,p=1$c2FsdHNhbHQ$aGFzaA",
+                "$argon2id$v=19$m=8,t=1,p=01$c2FsdHNhbHQ$aGFzaA",
                 "$argon2id$v=19$m=8,t=0,p=1$c2FsdHNhbHQ$aGFzaA",
                 "$argon2id$v=19$m=8,t=11,p=1$c2FsdHNhbHQ$aGFzaA",
                 "$argon2id$v=19$m=1048577,t=1,p=1$c2FsdHNhbHQ$aGFzaA",
@@ -701,7 +712,7 @@ class ConfigurationLoaderTest {
             assertThat(
                             load(credentialYaml(
                                             "$2b$"
-                                                    + String.format("%02d", cost)
+                                                    + String.format(Locale.ROOT, "%02d", cost)
                                                     + "$"
                                                     + vector.substring(7)))
                                     .administratorCredentials())
@@ -711,6 +722,12 @@ class ConfigurationLoaderTest {
 
     @Test
     void acceptsArgon2idAtSupportedBoundsWithoutAllocatingFunction() throws Exception {
+        var permissiveHeap =
+                new ConfigurationLoader(
+                        CAPABILITY_IDS,
+                        SERVER_EXTENSION_IDS,
+                        ReplyBudgetCatalog::empty,
+                        8L * 1024 * 1024 * 1024);
         for (String hash :
                 new String[] {
                     "$argon2id$v=19$m=8,t=1,p=1$c2FsdHNhbHQ$aGFzaA",
@@ -719,8 +736,113 @@ class ConfigurationLoaderTest {
                             + "$"
                             + Base64.getEncoder().withoutPadding().encodeToString(new byte[64])
                 }) {
-            assertThat(load(credentialYaml(hash)).administratorCredentials()).hasSize(1);
+            assertThat(
+                            permissiveHeap
+                                    .load(
+                                            new ByteArrayInputStream(
+                                                    credentialYaml(hash)
+                                                            .getBytes(StandardCharsets.UTF_8)))
+                                    .administratorCredentials())
+                    .hasSize(1);
         }
+    }
+
+    @Test
+    void argonMemoryBudgetCountsDistinctParameterSetsAcrossLoads() throws Exception {
+        var budgeted =
+                new ConfigurationLoader(
+                        CAPABILITY_IDS,
+                        SERVER_EXTENSION_IDS,
+                        ReplyBudgetCatalog::empty,
+                        40L * 1024 * 1024);
+        String first = "$argon2id$v=19$m=8192,t=1,p=1$c2FsdHNhbHQ$aGFzaA";
+        String second = "$argon2id$v=19$m=8192,t=2,p=1$c2FsdHNhbHQ$aGFzaA";
+        assertThat(
+                        budgeted.load(
+                                new ByteArrayInputStream(
+                                        credentialYaml(first).getBytes(StandardCharsets.UTF_8))))
+                .isNotNull();
+        assertThatThrownBy(() ->
+                        budgeted.load(
+                                new ByteArrayInputStream(
+                                        credentialYaml(second).getBytes(StandardCharsets.UTF_8))))
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessageContaining("administratorCredentials")
+                .hasMessageContaining("20971520")
+                .hasMessageNotContaining(second);
+    }
+
+    @Test
+    void argonMemoryBudgetAcceptsWorkingSetUnderHalfHeap() throws Exception {
+        var budgeted =
+                new ConfigurationLoader(
+                        CAPABILITY_IDS,
+                        SERVER_EXTENSION_IDS,
+                        ReplyBudgetCatalog::empty,
+                        64L * 1024 * 1024);
+        String hash = "$argon2id$v=19$m=8192,t=1,p=1$c2FsdHNhbHQ$aGFzaA";
+        assertThat(
+                        budgeted.load(
+                                new ByteArrayInputStream(
+                                        credentialYaml(hash).getBytes(StandardCharsets.UTF_8))))
+                .isNotNull();
+    }
+
+    @Test
+    void argonMemoryBudgetRejectsOversizedStartupAndReloadWithoutChangingCurrentConfig()
+            throws Exception {
+        var budgeted =
+                new ConfigurationLoader(
+                        CAPABILITY_IDS,
+                        SERVER_EXTENSION_IDS,
+                        ReplyBudgetCatalog::empty,
+                        40L * 1024 * 1024);
+        String first = "$argon2id$v=19$m=8192,t=1,p=1$c2FsdHNhbHQ$aGFzaA";
+        String second = "$argon2id$v=19$m=8192,t=2,p=1$c2FsdHNhbHQ$aGFzaA";
+        String oversized =
+                "administratorCredentials:\n  - username: a\n    hashedPassword: '"
+                        + first
+                        + "'\n  - username: b\n    hashedPassword: '"
+                        + second
+                        + "'\n";
+        assertThatThrownBy(() ->
+                        budgeted.load(
+                                new ByteArrayInputStream(
+                                        oversized.getBytes(StandardCharsets.UTF_8))))
+                .isInstanceOf(ConfigurationException.class);
+
+        Path file = directory.resolve("server.yaml");
+        Files.writeString(file, credentialYaml(first));
+        var initial = budgeted.load(file);
+        var reloader = new ConfigurationReloader(file, budgeted, new ExtensionRegistry(), initial);
+        Files.writeString(file, credentialYaml(second));
+        assertThatThrownBy(reloader::reload).isInstanceOf(ConfigurationException.class);
+        assertThat(reloader.current()).isSameAs(initial);
+    }
+
+    @Test
+    void rejectedReloadDoesNotRetainArgonParametersInHeapBudget() throws Exception {
+        var budgeted =
+                new ConfigurationLoader(
+                        CAPABILITY_IDS,
+                        SERVER_EXTENSION_IDS,
+                        ReplyBudgetCatalog::empty,
+                        40L * 1024 * 1024);
+        Path file = directory.resolve("server.yaml");
+        Files.writeString(file, "{}");
+        var initial = budgeted.load(file);
+        var reloader = new ConfigurationReloader(file, budgeted, new ExtensionRegistry(), initial);
+
+        String rejectedHash = "$argon2id$v=19$m=8192,t=1,p=1$c2FsdHNhbHQ$aGFzaA";
+        Files.writeString(file, "maxConnections: 0\n" + credentialYaml(rejectedHash));
+        assertThatThrownBy(reloader::reload).isInstanceOf(ConfigurationException.class);
+        assertThat(reloader.current()).isSameAs(initial);
+
+        String acceptedHash = "$argon2id$v=19$m=8192,t=2,p=1$c2FsdHNhbHQ$aGFzaA";
+        Files.writeString(file, credentialYaml(acceptedHash));
+        assertThat(reloader.reload().administratorCredentials())
+                .extracting(ServerConfiguration.AdministratorCredential::hashedPassword)
+                .containsExactly(acceptedHash);
     }
 
     @Test
@@ -750,6 +872,19 @@ class ConfigurationLoaderTest {
                     .hasMessageContaining(
                             "Argon2id digest must be unpadded base64 encoding 4 to 64 bytes")
                     .hasMessageNotContaining(hash);
+        }
+
+        for (String salt : new String[] {"A".repeat(10), "A".repeat(87)}) {
+            String hash = "$argon2id$v=19$m=8,t=1,p=1$" + salt + "$aGFzaA";
+            assertThatThrownBy(() -> load(credentialYaml(hash)))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessageContaining("Argon2id salt must be unpadded base64 encoding");
+        }
+        for (String digest : new String[] {"A".repeat(5), "A".repeat(87)}) {
+            String hash = "$argon2id$v=19$m=8,t=1,p=1$c2FsdHNhbHQ$" + digest;
+            assertThatThrownBy(() -> load(credentialYaml(hash)))
+                    .isInstanceOf(ConfigurationException.class)
+                    .hasMessageContaining("Argon2id digest must be unpadded base64 encoding");
         }
     }
 
