@@ -478,10 +478,11 @@ administratorCredentials:
   active configuration unchanged. OPER verification allocates Argon2id memory
   on the JVM heap: Password4j caches each Argon2 function by memory, iterations,
   parallelism, digest length, type and version and retains its parameter-set
-  buffer and executor for the process lifetime. For `p > 1`, daemon workers are
-  created lazily when a check submits work; up to `min(p, availableProcessors)`
-  remain idle until the JVM shutdown hook stops the executor. `p=1` uses the
-  single-thread path and starts no executor workers. The load-time heap estimate
+  buffer and executor for the process lifetime. For `p > 1`, repeated checks
+  grow the pool to `availableProcessors` daemon workers, which stay idle until
+  the JVM shutdown hook stops the executor (a single check runs at most `p`
+  lanes at once). `p=1` uses the single-thread path and starts no executor
+  workers. The load-time heap estimate
   MUST sum `m` for every distinct
   parameter set seen since process start, including sets removed by reload,
   plus one working copy of the largest `m`; it excludes Java array overhead.
