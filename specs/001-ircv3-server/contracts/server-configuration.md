@@ -465,7 +465,9 @@ administratorCredentials:
 - **Credential storage**: `administratorCredentials[].hashedPassword` MUST
   NOT be accepted or stored as plain text — load-time validation MUST
   accept only bcrypt `$2a$`, `$2b$` or `$2y$` hashes with a two-digit cost
-  from 4 through 16 and a 53-character bcrypt-base64 payload, or Argon2id PHC
+  from 4 through 16 and a canonical 53-character bcrypt-base64 payload (the
+  unused bits in the final salt and digest characters MUST be zero), or
+  Argon2id PHC
   hashes using version 19 (`v=19`), exactly the `m`, `t`, `p` parameters in
   that order with canonical decimal values, canonical unpadded base64 salt
   decoding to 8–64 bytes, and canonical unpadded base64 digest decoding to

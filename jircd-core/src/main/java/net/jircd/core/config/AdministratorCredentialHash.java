@@ -33,6 +33,11 @@ final class AdministratorCredentialHash {
     private static final int SUPPORTED_ARGON2_VERSION = 19;
     private static final int BCRYPT_COST_DIGITS = 2;
     private static final int BCRYPT_PAYLOAD_LENGTH = 53;
+    private static final int BCRYPT_SALT_PAYLOAD_LENGTH = 22;
+    private static final int BCRYPT_SALT_UNUSED_BITS_MASK = 0x0f;
+    private static final int BCRYPT_DIGEST_UNUSED_BITS_MASK = 0x03;
+    private static final String BCRYPT_BASE64_ALPHABET =
+            "./ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
     private static final int ARGON2_MIN_MEMORY_PER_LANE_KIB = 8;
     private static final int MIN_ARGON2_SALT_LENGTH_BYTES = 8;
     private static final int MAX_ARGON2_SALT_LENGTH_BYTES = 64;
@@ -105,6 +110,16 @@ final class AdministratorCredentialHash {
         if (!BCRYPT_PAYLOAD.matcher(matcher.group(3)).matches()) {
             return credential(
                     username, "bcrypt payload must be exactly 53 bcrypt-base64 characters");
+        }
+        String payload = matcher.group(3);
+        int saltLastCharacter =
+                BCRYPT_BASE64_ALPHABET.indexOf(payload.charAt(BCRYPT_SALT_PAYLOAD_LENGTH - 1));
+        int digestLastCharacter =
+                BCRYPT_BASE64_ALPHABET.indexOf(payload.charAt(BCRYPT_PAYLOAD_LENGTH - 1));
+        if ((saltLastCharacter & BCRYPT_SALT_UNUSED_BITS_MASK) != 0
+                || (digestLastCharacter & BCRYPT_DIGEST_UNUSED_BITS_MASK) != 0) {
+            return credential(
+                    username, "bcrypt payload must use canonical bcrypt-base64 trailing bits");
         }
         return null;
     }

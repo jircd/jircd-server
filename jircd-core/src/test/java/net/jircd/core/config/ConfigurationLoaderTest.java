@@ -42,6 +42,8 @@ class ConfigurationLoaderTest {
     private static final Set<String> CAPABILITY_IDS =
             Set.of("message-tags", "server-time", "echo-message");
     private static final Set<String> SERVER_EXTENSION_IDS = Set.of("cloak", "admin");
+    private static final String CANONICAL_BCRYPT_VECTOR =
+            "$2a$05$CCCCCCCCCCCCCCCCCCCCC.E5YPO9kmyuRGyh0XouQYb4YMJKvyOeW";
 
     private ConfigurationLoader loader() {
         return new ConfigurationLoader(CAPABILITY_IDS, SERVER_EXTENSION_IDS);
@@ -721,6 +723,62 @@ class ConfigurationLoaderTest {
     }
 
     @Test
+    void acceptsCanonicalBcryptPayload() throws Exception {
+        assertThat(load(credentialYaml(CANONICAL_BCRYPT_VECTOR)).administratorCredentials())
+                .hasSize(1);
+    }
+
+    @Test
+    void rejectsNonCanonicalBcryptSaltTrailingBits() {
+        String hash = withBcryptPayloadCharacter(21, '/');
+        String yaml = credentialYaml(hash);
+        assertThatThrownBy(() -> load(yaml))
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessageContaining(
+                        "bcrypt payload must use canonical bcrypt-base64 trailing bits")
+                .hasMessageNotContaining(hash);
+    }
+
+    @Test
+    void rejectsNonCanonicalBcryptDigestTrailingBits() {
+        String hash = withBcryptPayloadCharacter(52, 'X');
+        String yaml = credentialYaml(hash);
+        assertThatThrownBy(() -> load(yaml))
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessageContaining(
+                        "bcrypt payload must use canonical bcrypt-base64 trailing bits")
+                .hasMessageNotContaining(hash);
+    }
+
+    @Test
+    void rejectsSaltTailWithHigherUnusedBitSet() {
+        String hash = withBcryptPayloadCharacter(21, 'A');
+        String yaml = credentialYaml(hash);
+        assertThatThrownBy(() -> load(yaml))
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessageContaining(
+                        "bcrypt payload must use canonical bcrypt-base64 trailing bits")
+                .hasMessageNotContaining(hash);
+    }
+
+    @Test
+    void rejectsDigestTailWithSecondUnusedBitSet() {
+        String hash = withBcryptPayloadCharacter(52, 'A');
+        String yaml = credentialYaml(hash);
+        assertThatThrownBy(() -> load(yaml))
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessageContaining(
+                        "bcrypt payload must use canonical bcrypt-base64 trailing bits")
+                .hasMessageNotContaining(hash);
+    }
+
+    @Test
+    void acceptsSaltTailWithFirstUsedBitSet() throws Exception {
+        String hash = withBcryptPayloadCharacter(21, 'O');
+        assertThat(load(credentialYaml(hash)).administratorCredentials()).hasSize(1);
+    }
+
+    @Test
     void acceptsArgon2idAtSupportedBoundsWithoutAllocatingFunction() throws Exception {
         var permissiveHeap =
                 new ConfigurationLoader(
@@ -909,6 +967,13 @@ class ConfigurationLoaderTest {
         return "administratorCredentials:\n  - username: root\n    hashedPassword: \""
                 + hash
                 + "\"\n";
+    }
+
+    private static String withBcryptPayloadCharacter(int payloadIndex, char character) {
+        int hashIndex = 7 + payloadIndex;
+        return CANONICAL_BCRYPT_VECTOR.substring(0, hashIndex)
+                + character
+                + CANONICAL_BCRYPT_VECTOR.substring(hashIndex + 1);
     }
 
     @Test

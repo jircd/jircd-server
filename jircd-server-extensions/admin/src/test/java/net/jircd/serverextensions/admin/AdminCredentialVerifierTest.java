@@ -228,6 +228,8 @@ class AdminCredentialVerifierTest {
 
         assertThat(verify(hash, "U*U")).isTrue();
         assertThat(verify(hash, "wrong password")).isFalse();
+        String nonCanonicalSalt = hash.substring(0, 28) + "/" + hash.substring(29);
+        assertThat(verify(nonCanonicalSalt, "U*U")).isFalse();
     }
 
     private static boolean verify(String hash, String password) {
