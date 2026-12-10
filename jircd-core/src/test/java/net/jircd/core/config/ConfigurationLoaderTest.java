@@ -728,48 +728,26 @@ class ConfigurationLoaderTest {
                 .hasSize(1);
     }
 
-    @Test
-    void rejectsNonCanonicalBcryptSaltTrailingBits() {
-        String hash = withBcryptPayloadCharacter(21, '/');
+    @ParameterizedTest(name = "rejects noncanonical bcrypt payload: {0}")
+    @MethodSource("nonCanonicalBcryptPayloads")
+    void rejectsNonCanonicalBcryptTrailingBits(
+            String caseName, int payloadIndex, char replacement) {
+        String hash = withBcryptPayloadCharacter(payloadIndex, replacement);
         String yaml = credentialYaml(hash);
         assertThatThrownBy(() -> load(yaml))
+                .as(caseName)
                 .isInstanceOf(ConfigurationException.class)
                 .hasMessageContaining(
                         "bcrypt payload must use canonical bcrypt-base64 trailing bits")
                 .hasMessageNotContaining(hash);
     }
 
-    @Test
-    void rejectsNonCanonicalBcryptDigestTrailingBits() {
-        String hash = withBcryptPayloadCharacter(52, 'X');
-        String yaml = credentialYaml(hash);
-        assertThatThrownBy(() -> load(yaml))
-                .isInstanceOf(ConfigurationException.class)
-                .hasMessageContaining(
-                        "bcrypt payload must use canonical bcrypt-base64 trailing bits")
-                .hasMessageNotContaining(hash);
-    }
-
-    @Test
-    void rejectsSaltTailWithHigherUnusedBitSet() {
-        String hash = withBcryptPayloadCharacter(21, 'A');
-        String yaml = credentialYaml(hash);
-        assertThatThrownBy(() -> load(yaml))
-                .isInstanceOf(ConfigurationException.class)
-                .hasMessageContaining(
-                        "bcrypt payload must use canonical bcrypt-base64 trailing bits")
-                .hasMessageNotContaining(hash);
-    }
-
-    @Test
-    void rejectsDigestTailWithSecondUnusedBitSet() {
-        String hash = withBcryptPayloadCharacter(52, 'A');
-        String yaml = credentialYaml(hash);
-        assertThatThrownBy(() -> load(yaml))
-                .isInstanceOf(ConfigurationException.class)
-                .hasMessageContaining(
-                        "bcrypt payload must use canonical bcrypt-base64 trailing bits")
-                .hasMessageNotContaining(hash);
+    static Stream<Arguments> nonCanonicalBcryptPayloads() {
+        return Stream.of(
+                Arguments.of("salt low unused bit", 21, '/'),
+                Arguments.of("digest low unused bit", 52, 'X'),
+                Arguments.of("salt higher unused bit", 21, 'A'),
+                Arguments.of("digest second unused bit", 52, 'A'));
     }
 
     @Test
