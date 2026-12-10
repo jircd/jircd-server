@@ -18,6 +18,10 @@ package net.jircd.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.password4j.Argon2Function;
+import com.password4j.BcryptFunction;
+import com.password4j.Password;
+import com.password4j.types.Argon2;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
 
@@ -26,6 +30,37 @@ import org.junit.jupiter.api.Test;
  * authenticates via {@code OPER} exactly like a bcrypt-hashed one does (Story6OperTest).
  */
 class AdminArgon2CredentialTest {
+
+    @Test
+    void nonDefaultBcryptCostAuthenticatesThroughOper() throws Exception {
+        String hash =
+                Password.hash(TestServer.ADMIN_PASSWORD)
+                        .with(BcryptFunction.getInstance(4))
+                        .getResult();
+        String yaml = adminCredentialYaml(hash);
+
+        try (TestServer server = TestServer.start(yaml);
+                RawIrcClient alice = RawIrcClient.connectPlaintext(server.plaintextPort())) {
+            alice.registerAndAwaitWelcome("alice", "alice");
+            alice.send("OPER " + TestServer.ADMIN_USERNAME + " :" + TestServer.ADMIN_PASSWORD);
+            assertThat(alice.readUntil("381", Duration.ofSeconds(5))).contains("381");
+        }
+    }
+
+    @Test
+    void nonDefaultArgon2ParametersAuthenticateThroughOper() throws Exception {
+        String hash =
+                Password.hash(TestServer.ADMIN_PASSWORD)
+                        .with(Argon2Function.getInstance(8192, 2, 2, 48, Argon2.ID))
+                        .getResult();
+
+        try (TestServer server = TestServer.start(adminCredentialYaml(hash));
+                RawIrcClient alice = RawIrcClient.connectPlaintext(server.plaintextPort())) {
+            alice.registerAndAwaitWelcome("alice", "alice");
+            alice.send("OPER " + TestServer.ADMIN_USERNAME + " :" + TestServer.ADMIN_PASSWORD);
+            assertThat(alice.readUntil("381", Duration.ofSeconds(5))).contains("381");
+        }
+    }
 
     @Test
     void correctCredentialsGrantOperatorPrivilege() throws Exception {
@@ -72,10 +107,9 @@ class AdminArgon2CredentialTest {
     }
 
     @Test
-    void corruptedArgon2HashFailsCleanlyRatherThanCrashing() throws Exception {
-        // Passes ConfigurationLoader's "$argon2id$" prefix check but the hash segment is mangled —
-        // exercises AdminCredentialVerifier's catch-and-fail-closed branch (FR-003).
-        String corruptedHash = "$argon2id$v=19$m=65536,t=3,p=4$not-a-real-salt$not-a-real-hash!!!";
+    void invalidArgon2DigestIsRejectedByOper() throws Exception {
+        // Syntactically valid, but deliberately not the digest for the configured password.
+        String corruptedHash = "$argon2id$v=19$m=8,t=1,p=1$c2FsdHNhbHQ$aGFzaA";
         String yaml =
                 "server-extensions:\n"
                         + "  admin: enabled\n"
@@ -94,5 +128,17 @@ class AdminArgon2CredentialTest {
             alice.send("OPER " + TestServer.ADMIN_USERNAME + " :" + TestServer.ADMIN_PASSWORD);
             assertThat(alice.readUntil("464", Duration.ofSeconds(5))).contains("464");
         }
+    }
+
+    private static String adminCredentialYaml(String hash) {
+        return "server-extensions:\n"
+                + "  admin: enabled\n"
+                + "administratorCredentials:\n"
+                + "  - username: "
+                + TestServer.ADMIN_USERNAME
+                + "\n"
+                + "    hashedPassword: \""
+                + hash
+                + "\"\n";
     }
 }

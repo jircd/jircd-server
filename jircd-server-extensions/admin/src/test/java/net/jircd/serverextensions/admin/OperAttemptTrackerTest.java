@@ -83,6 +83,55 @@ class OperAttemptTrackerTest {
     }
 
     @Test
+    void failureFinishingAfterWindowExpiryStartsANewWindow() {
+        var tracker = new OperAttemptTracker(clock, 3);
+        assertThat(tracker.authenticate("source", 3, 10, true, () -> false))
+                .isEqualTo(OperAttemptTracker.Result.FAILURE);
+        assertThat(tracker.authenticate("source", 3, 10, true, () -> false))
+                .isEqualTo(OperAttemptTracker.Result.FAILURE);
+        now.set(Instant.EPOCH.plusSeconds(9));
+        assertThat(
+                        tracker.authenticate(
+                                "source",
+                                3,
+                                10,
+                                true,
+                                () -> {
+                                    now.set(Instant.EPOCH.plusSeconds(11));
+                                    return false;
+                                }))
+                .isEqualTo(OperAttemptTracker.Result.FAILURE);
+        assertThat(tracker.authenticate("source", 3, 10, true, () -> false))
+                .isEqualTo(OperAttemptTracker.Result.FAILURE);
+        assertThat(tracker.authenticate("source", 3, 10, true, () -> false))
+                .isEqualTo(OperAttemptTracker.Result.FAILURE_LIMIT_REACHED);
+        now.set(Instant.EPOCH.plusSeconds(21));
+        assertThat(tracker.authenticate("source", 3, 10, true, () -> true))
+                .isEqualTo(OperAttemptTracker.Result.SUCCESS);
+    }
+
+    @Test
+    void failureCompletingExactlyAtWindowExpiryStartsANewWindow() {
+        var tracker = new OperAttemptTracker(clock, 2);
+        assertThat(tracker.authenticate("source", 2, 10, true, () -> false))
+                .isEqualTo(OperAttemptTracker.Result.FAILURE);
+        now.set(Instant.EPOCH.plusSeconds(9));
+        assertThat(
+                        tracker.authenticate(
+                                "source",
+                                2,
+                                10,
+                                true,
+                                () -> {
+                                    now.set(Instant.EPOCH.plusSeconds(10));
+                                    return false;
+                                }))
+                .isEqualTo(OperAttemptTracker.Result.FAILURE);
+        assertThat(tracker.authenticate("source", 2, 10, true, () -> false))
+                .isEqualTo(OperAttemptTracker.Result.FAILURE_LIMIT_REACHED);
+    }
+
+    @Test
     void thresholdSkipsPasswordVerificationUntilExactWindowExpiry() {
         var tracker = new OperAttemptTracker(clock, 2);
         assertThat(tracker.authenticate("source", 2, 60, true, () -> false))
