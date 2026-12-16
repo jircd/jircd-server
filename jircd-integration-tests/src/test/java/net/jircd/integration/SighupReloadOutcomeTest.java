@@ -16,12 +16,14 @@
 package net.jircd.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Set;
+import net.jircd.core.config.ConfigurationException;
 import net.jircd.core.config.ConfigurationLoader;
 import net.jircd.core.config.ConfigurationReloader;
 import net.jircd.core.config.ServerConfiguration;
@@ -90,5 +92,22 @@ class SighupReloadOutcomeTest {
 
             assertThat(logs.messages()).containsExactly("Configuration reloaded via SIGHUP");
         }
+    }
+
+    @Test
+    void invalidCredentialHashRejectsReloadAndKeepsCurrentConfiguration() throws Exception {
+        ExtensionRegistry registry = new ExtensionRegistry();
+        ConfigurationReloader reloader =
+                reloader(
+                        registry,
+                        """
+                        administratorCredentials:
+                          - username: root
+                            hashedPassword: "$argon2id$v=19$m=8,t=1,p=0$c2FsdHNhbHQ$aGFzaA"
+                        """);
+        ServerConfiguration initial = reloader.current();
+
+        assertThatThrownBy(reloader::reload).isInstanceOf(ConfigurationException.class);
+        assertThat(reloader.current()).isSameAs(initial);
     }
 }

@@ -93,9 +93,7 @@ public final class OperCommandHandler implements CommandHandler {
                         config.operFailureThreshold(),
                         config.operLockoutSeconds(),
                         !config.operRequireTls() || session.isTls(),
-                        () ->
-                                AdminCredentialVerifier.verify(
-                                        config.administratorCredentials(), username, password));
+                        () -> verifyCurrentCredential(config, username, password));
         if (result == OperAttemptTracker.Result.CAPACITY_FULL) {
             result = authenticateSession(session, config, username, password);
         }
@@ -151,16 +149,36 @@ public final class OperCommandHandler implements CommandHandler {
         }
     }
 
-    private static OperAttemptTracker.Result authenticateSession(
+    private OperAttemptTracker.Result authenticateSession(
             ClientSession session, ServerConfiguration config, String username, String password) {
         if (config.operRequireTls() && !session.isTls()) {
             return OperAttemptTracker.Result.TLS_REQUIRED;
         }
-        if (AdminCredentialVerifier.verify(config.administratorCredentials(), username, password)) {
+        if (verifyCurrentCredential(config, username, password)) {
             return OperAttemptTracker.Result.SUCCESS;
         }
         return session.incrementFallbackOperFailures() >= config.operFailureThreshold()
                 ? OperAttemptTracker.Result.FAILURE_LIMIT_REACHED
                 : OperAttemptTracker.Result.FAILURE;
+    }
+
+    private boolean verifyCurrentCredential(
+            ServerConfiguration config, String username, String password) {
+        var configured =
+                config.administratorCredentials().stream()
+                        .filter(credential -> credential.username().equals(username))
+                        .findFirst();
+        if (configured.isEmpty()
+                || !AdminCredentialVerifier.verify(
+                        config.administratorCredentials(), username, password)) {
+            return false;
+        }
+        String verifiedHash = configured.orElseThrow().hashedPassword();
+        // A reload immediately after this check leaves a negligible window before the privilege
+        // grant.
+        return configurationReloader.current().administratorCredentials().stream()
+                .anyMatch(credential ->
+                        credential.username().equals(username)
+                                && credential.hashedPassword().equals(verifiedHash));
     }
 }
