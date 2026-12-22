@@ -22,19 +22,35 @@ import com.password4j.Argon2Function;
 import com.password4j.BcryptFunction;
 import com.password4j.Password;
 import com.password4j.types.Argon2;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Stream;
+import net.jircd.core.config.ConfigurationException;
+import net.jircd.core.config.ConfigurationLoader;
 import net.jircd.core.config.ServerConfiguration;
+import org.junit.jupiter.api.Named;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
 
 class AdminCredentialVerifierTest {
 
     private static final String USERNAME = "admin";
     private static final String PASSWORD = "correct horse battery staple";
+    // Public Openwall test vector: plaintext U*U, bcrypt $2a$, cost 05.
+    private static final String OPENWALL_HASH =
+            "$2a$05$CCCCCCCCCCCCCCCCCCCCC.E5YPO9kmyuRGyh0XouQYb4YMJKvyOeW";
+    // Made by Apache htpasswd -B -C 5 from PASSWORD, without its "$2y$" prefix.
+    private static final String HTPASSWD_HASH_BODY =
+            "05$GgSFRPyjZrWprbCafL3pA.jlBOu6Y7Ogvvl6P3pJiQ3JWrZkOtlou";
 
     @Test
     void verifiesBcryptHashesUsingStoredCost() {
@@ -223,13 +239,53 @@ class AdminCredentialVerifierTest {
 
     @Test
     void verifiesPublishedOpenwallBcryptVector() {
-        // Public Openwall test vector: plaintext U*U, bcrypt $2a$, cost 05.
-        String hash = "$2a$05$CCCCCCCCCCCCCCCCCCCCC.E5YPO9kmyuRGyh0XouQYb4YMJKvyOeW";
+        String hash = OPENWALL_HASH;
 
         assertThat(verify(hash, "U*U")).isTrue();
         assertThat(verify(hash, "wrong password")).isFalse();
         String nonCanonicalSalt = hash.substring(0, 28) + "/" + hash.substring(29);
         assertThat(verify(nonCanonicalSalt, "U*U")).isFalse();
+    }
+
+    @ParameterizedTest
+    @MethodSource("documentedHashPrefixes")
+    void loadsAndVerifiesEveryDocumentedHashPrefix(String hash, String password)
+            throws ConfigurationException {
+        String yaml =
+                "serverName: test.jircd.local\n"
+                        + "administratorCredentials:\n"
+                        + "  - username: "
+                        + USERNAME
+                        + "\n"
+                        + "    hashedPassword: '"
+                        + hash
+                        + "'\n";
+        List<ServerConfiguration.AdministratorCredential> loaded =
+                new ConfigurationLoader(Set.of(), Set.of())
+                        .load(new ByteArrayInputStream(yaml.getBytes(StandardCharsets.UTF_8)))
+                        .administratorCredentials();
+
+        assertThat(AdminCredentialVerifier.verify(loaded, USERNAME, password)).isTrue();
+        assertThat(AdminCredentialVerifier.verify(loaded, USERNAME, "wrong password")).isFalse();
+        assertThat(AdminCredentialVerifier.verify(loaded, "nobody", password)).isFalse();
+    }
+
+    static Stream<Arguments> documentedHashPrefixes() {
+        return Stream.of(
+                Arguments.of(Named.of("$2a$ (Openwall vector)", OPENWALL_HASH), "U*U"),
+                Arguments.of(
+                        Named.of("$2y$ (Apache htpasswd)", "$2y$" + HTPASSWD_HASH_BODY), PASSWORD),
+                // $2b$ and $2y$ are the same algorithm, so the htpasswd hash is valid under both.
+                Arguments.of(
+                        Named.of("$2b$ (htpasswd hash relabelled)", "$2b$" + HTPASSWD_HASH_BODY),
+                        PASSWORD),
+                // Argon2 reference implementation vector, also confirmed with OpenSSL.
+                Arguments.of(
+                        Named.of(
+                                "$argon2id$ (reference vector)",
+                                "$argon2id$v=19$m=65536,t=2,p=1$c29tZXNhbHQ"
+                                        + "$CTFhFdXPJO1aFaMaO6Mm5c8y7cJHAph8ArZWb2GRPPc"),
+                        "password"));
     }
 
     private static boolean verify(String hash, String password) {
