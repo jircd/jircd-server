@@ -30,9 +30,29 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
+      - name: Set up JDK 25
+        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        # Keep cached POMs; see the Setup Gradle step in build.yml.
+        with:
+          cache-cleanup: never
+
+      - name: Resolve the image build's dependencies
+        run: ./gradlew :jircd-server:installDist --stacktrace
+
+      # The image build reads this copy instead of downloading the dependencies; it still fetches Gradle itself.
+      - name: Export the dependency cache for the image build
+        run: .github/scripts/export-gradle-dep-cache.sh "${RUNNER_TEMP}/gradle-dep-cache"
+
       - name: Build the JVM image
         run: |
           docker buildx build --target jvm --load \
+            --build-context "gradle-dep-cache=${RUNNER_TEMP}/gradle-dep-cache" \
             --build-arg "IMAGE_SOURCE=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
             --build-arg "IMAGE_REVISION=${GITHUB_SHA}" \
             --build-arg "IMAGE_VERSION=sha-${GITHUB_SHA::7}" \
@@ -46,6 +66,7 @@ jobs:
         run: |
           set -euo pipefail
           docker buildx build --load \
+            --build-context "gradle-dep-cache=${RUNNER_TEMP}/gradle-dep-cache" \
             --build-arg "IMAGE_SOURCE=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
             --build-arg "IMAGE_REVISION=${GITHUB_SHA}" \
             --build-arg "IMAGE_VERSION=sha-${GITHUB_SHA::7}" \
@@ -57,18 +78,6 @@ jobs:
             echo "::error::An untargeted docker build does not give the JVM image; the Dockerfile's last stage must be the JVM one."
             exit 1
           fi
-
-      - name: Set up JDK 25
-        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
-        with:
-          distribution: temurin
-          java-version: "25"
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
-        # Keep cached POMs; see the Setup Gradle step in build.yml.
-        with:
-          cache-cleanup: never
 
       - name: Container smoke tests
         run: ./gradlew :jircd-integration-tests:containerTest -Djircd.image=jircd:jvm-ci --stacktrace
@@ -101,6 +110,25 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
+      - name: Set up JDK 25
+        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        # Keep cached POMs; see the Setup Gradle step in build.yml.
+        with:
+          cache-cleanup: never
+
+      - name: Resolve the image build's dependencies
+        run: ./gradlew :jircd-server:installDist --stacktrace
+
+      # The image build reads this copy instead of downloading the dependencies; it still fetches Gradle itself.
+      - name: Export the dependency cache for the image build
+        run: .github/scripts/export-gradle-dep-cache.sh "${RUNNER_TEMP}/gradle-dep-cache"
+
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -113,6 +141,7 @@ jobs:
       - name: Build and push the multi-arch image
         run: |
           docker buildx build --target jvm --platform linux/amd64,linux/arm64 --push \
+            --build-context "gradle-dep-cache=${RUNNER_TEMP}/gradle-dep-cache" \
             --build-arg "IMAGE_SOURCE=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
             --build-arg "IMAGE_REVISION=${GITHUB_SHA}" \
             --build-arg "IMAGE_VERSION=sha-${GITHUB_SHA::7}" \
@@ -172,15 +201,6 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      # ubuntu-latest is amd64, so this builds (and tests) the same architecture that is published.
-      - name: Build the native image
-        run: |
-          docker buildx build --target native --load \
-            --build-arg "IMAGE_SOURCE=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
-            --build-arg "IMAGE_REVISION=${GITHUB_SHA}" \
-            --build-arg "IMAGE_VERSION=sha-${GITHUB_SHA::7}" \
-            -t jircd:native-ci .
-
       - name: Set up JDK 25
         uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
         with:
@@ -192,6 +212,23 @@ jobs:
         # Keep cached POMs; see the Setup Gradle step in build.yml.
         with:
           cache-cleanup: never
+
+      - name: Resolve the image build's dependencies
+        run: ./gradlew :jircd-server:installDist :jircd-server:collectReachabilityMetadata --stacktrace
+
+      # The image build reads this copy instead of downloading the dependencies; it still fetches Gradle itself.
+      - name: Export the dependency cache for the image build
+        run: .github/scripts/export-gradle-dep-cache.sh "${RUNNER_TEMP}/gradle-dep-cache"
+
+      # ubuntu-latest is amd64, so this builds (and tests) the same architecture that is published.
+      - name: Build the native image
+        run: |
+          docker buildx build --target native --load \
+            --build-context "gradle-dep-cache=${RUNNER_TEMP}/gradle-dep-cache" \
+            --build-arg "IMAGE_SOURCE=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
+            --build-arg "IMAGE_REVISION=${GITHUB_SHA}" \
+            --build-arg "IMAGE_VERSION=sha-${GITHUB_SHA::7}" \
+            -t jircd:native-ci .
 
       - name: Container smoke tests
         run: ./gradlew :jircd-integration-tests:containerTest -Djircd.image=jircd:native-ci --stacktrace
@@ -223,6 +260,25 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
+      - name: Set up JDK 25
+        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        # Keep cached POMs; see the Setup Gradle step in build.yml.
+        with:
+          cache-cleanup: never
+
+      - name: Resolve the image build's dependencies
+        run: ./gradlew :jircd-server:installDist :jircd-server:collectReachabilityMetadata --stacktrace
+
+      # The image build reads this copy instead of downloading the dependencies; it still fetches Gradle itself.
+      - name: Export the dependency cache for the image build
+        run: .github/scripts/export-gradle-dep-cache.sh "${RUNNER_TEMP}/gradle-dep-cache"
+
       - name: Log in to GHCR
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
@@ -234,6 +290,7 @@ jobs:
       - name: Build and push the amd64 image
         run: |
           docker buildx build --target native --platform linux/amd64 --push \
+            --build-context "gradle-dep-cache=${RUNNER_TEMP}/gradle-dep-cache" \
             --build-arg "IMAGE_SOURCE=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
             --build-arg "IMAGE_REVISION=${GITHUB_SHA}" \
             --build-arg "IMAGE_VERSION=sha-${GITHUB_SHA::7}" \

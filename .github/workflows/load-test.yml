@@ -67,8 +67,19 @@ jobs:
         with:
           cache-cleanup: never
 
+      - name: Resolve the JVM image build's dependencies
+        run: ./gradlew :jircd-server:installDist --stacktrace
+
+      - name: Resolve the native image build's extra dependencies
+        continue-on-error: true # experimental variant
+        run: ./gradlew :jircd-server:collectReachabilityMetadata --stacktrace
+
+      # The image build reads this copy instead of downloading the dependencies; it still fetches Gradle itself.
+      - name: Export the dependency cache for the image build
+        run: .github/scripts/export-gradle-dep-cache.sh "${RUNNER_TEMP}/gradle-dep-cache"
+
       - name: Build the JVM image
-        run: docker buildx build --target jvm --load -t jircd:jvm-load .
+        run: docker buildx build --build-context "gradle-dep-cache=${RUNNER_TEMP}/gradle-dep-cache" --target jvm --load -t jircd:jvm-load .
 
       - name: Container load test, JVM (gates the job)
         run: |
@@ -79,7 +90,7 @@ jobs:
       - name: Build the native image
         id: native-build
         continue-on-error: true # experimental variant
-        run: docker buildx build --target native --load -t jircd:native-load .
+        run: docker buildx build --build-context "gradle-dep-cache=${RUNNER_TEMP}/gradle-dep-cache" --target native --load -t jircd:native-load .
 
       - name: Container load test, native
         if: steps.native-build.outcome == 'success'

@@ -11,6 +11,14 @@
 # Every base image is pinned by tag@digest, so Dependabot can propose updates for the right tag.
 
 # ---------------------------------------------------------------------------------------------
+# gradle-dep-cache: a read-only Gradle dependency cache for the two Gradle stages. It is empty here,
+# so a plain `docker build .` still works and downloads everything. CI replaces it with the runner's
+# cache (--build-context gradle-dep-cache=<dir>, see .github/scripts/export-gradle-dep-cache.sh),
+# because its runners start with an empty cache mount and Maven Central rate-limits them.
+# ---------------------------------------------------------------------------------------------
+FROM scratch AS gradle-dep-cache
+
+# ---------------------------------------------------------------------------------------------
 # build: compiles the server distribution once, on the build machine's own platform. Jars are
 # platform-independent, so a multi-arch image never runs Gradle under emulation.
 # ---------------------------------------------------------------------------------------------
@@ -19,7 +27,8 @@ WORKDIR /src
 COPY . .
 ARG JIRCD_VERSION=
 RUN --mount=type=cache,target=/root/.gradle \
-    ./gradlew --no-daemon --console=plain ${JIRCD_VERSION:+-Pversion=$JIRCD_VERSION} :jircd-server:installDist
+    --mount=type=bind,from=gradle-dep-cache,target=/gradle-dep-cache \
+    GRADLE_RO_DEP_CACHE=/gradle-dep-cache ./gradlew --no-daemon --console=plain ${JIRCD_VERSION:+-Pversion=$JIRCD_VERSION} :jircd-server:installDist
 
 # ---------------------------------------------------------------------------------------------
 # jvm: the supported variant. Distroless Java 25 (Temurin) with no shell, running as nonroot.
@@ -56,7 +65,8 @@ WORKDIR /src
 COPY . .
 ARG JIRCD_VERSION=
 RUN --mount=type=cache,target=/root/.gradle \
-    ./gradlew --no-daemon --console=plain ${JIRCD_VERSION:+-Pversion=$JIRCD_VERSION} :jircd-server:nativeCompile
+    --mount=type=bind,from=gradle-dep-cache,target=/gradle-dep-cache \
+    GRADLE_RO_DEP_CACHE=/gradle-dep-cache ./gradlew --no-daemon --console=plain ${JIRCD_VERSION:+-Pversion=$JIRCD_VERSION} :jircd-server:nativeCompile
 
 # ---------------------------------------------------------------------------------------------
 # native: the experimental variant. The executable links glibc dynamically, so it runs on
