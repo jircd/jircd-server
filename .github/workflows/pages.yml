@@ -37,6 +37,9 @@ jobs:
           java-version: "25"
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        # Keep cached POMs; see the Setup Gradle step in build.yml.
+        with:
+          cache-cleanup: never
       - name: Generate extension API Javadoc
         run: GRADLE_OPTS=-Dorg.gradle.daemon=false ./gradlew extensionApiJavadoc
       - name: Set up Node
