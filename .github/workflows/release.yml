@@ -30,6 +30,10 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        # Release builds start clean: by default this action restores the Gradle home saved by
+        # CI on main, and nothing left by an earlier run may end up in a published release.
+        with:
+          cache-disabled: true
 
       - name: Derive release version from tag
         id: version
@@ -89,6 +93,9 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        # No cache: see the release job.
+        with:
+          cache-disabled: true
 
       - name: Container smoke tests
         run: ./gradlew :jircd-integration-tests:containerTest -Djircd.image=jircd:jvm-release --stacktrace
@@ -173,6 +180,9 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        # No cache: see the release job.
+        with:
+          cache-disabled: true
 
       - name: Container smoke tests
         run: ./gradlew :jircd-integration-tests:containerTest -Djircd.image=jircd:native-release --stacktrace
