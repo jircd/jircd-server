@@ -24,6 +24,8 @@ import java.security.InvalidKeyException;
 import java.security.Key;
 import java.security.KeyFactory;
 import java.security.KeyStore;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.PrivateKey;
 import java.security.PublicKey;
 import java.security.Signature;
@@ -150,19 +152,32 @@ public final class TlsCertificateLoader {
     }
 
     /**
-     * The parameters to probe an RSASSA-PSS key with. A key can be restricted to one hash and salt
-     * length, so its own parameters come first, then the certificate's; unrestricted keys take any.
+     * The parameters to probe an RSASSA-PSS key with. A key can be restricted to one hash, so its
+     * own parameters come first, then the certificate's; unrestricted keys take any. The salt is
+     * always as long as the digest, as in TLS: a restriction's salt length is only a minimum, and
+     * one above the digest length fails the probe as it would every handshake.
      */
-    private static PSSParameterSpec pssParameters(PrivateKey privateKey, PublicKey publicKey) {
+    private static PSSParameterSpec pssParameters(PrivateKey privateKey, PublicKey publicKey)
+            throws NoSuchAlgorithmException {
+        PSSParameterSpec chosen =
+                new PSSParameterSpec(
+                        "SHA-256",
+                        "MGF1",
+                        MGF1ParameterSpec.SHA256,
+                        32,
+                        PSSParameterSpec.TRAILER_FIELD_BC);
         if (privateKey instanceof RSAKey key && key.getParams() instanceof PSSParameterSpec own) {
-            return own;
-        }
-        if (publicKey instanceof RSAKey key
+            chosen = own;
+        } else if (publicKey instanceof RSAKey key
                 && key.getParams() instanceof PSSParameterSpec certified) {
-            return certified;
+            chosen = certified;
         }
         return new PSSParameterSpec(
-                "SHA-256", "MGF1", MGF1ParameterSpec.SHA256, 32, PSSParameterSpec.TRAILER_FIELD_BC);
+                chosen.getDigestAlgorithm(),
+                chosen.getMGFAlgorithm(),
+                chosen.getMGFParameters(),
+                MessageDigest.getInstance(chosen.getDigestAlgorithm()).getDigestLength(),
+                chosen.getTrailerField());
     }
 
     /**
