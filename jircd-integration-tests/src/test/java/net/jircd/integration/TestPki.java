@@ -82,18 +82,19 @@ final class TestPki {
                 keyPem);
     }
 
-    /** A self-signed Ed25519 key and certificate made with keytool. */
-    record Ed25519Identity(java.security.PrivateKey key, String certPem) {}
+    /** A self-signed key and certificate made with keytool. */
+    record Identity(java.security.PrivateKey key, String certPem) {}
 
-    static Ed25519Identity generateEd25519(Path dir, String name) throws Exception {
+    static Identity generateSelfSigned(Path dir, String name, String keyAlgorithm)
+            throws Exception {
         Path store = dir.resolve(name + ".p12");
         Path cert = dir.resolve(name + ".pem");
         keytool(
                 "-genkeypair",
                 "-alias",
-                "ed",
+                "self",
                 "-keyalg",
-                "Ed25519",
+                keyAlgorithm,
                 "-dname",
                 "CN=localhost",
                 "-validity",
@@ -108,7 +109,7 @@ final class TestPki {
                 "-exportcert",
                 "-rfc",
                 "-alias",
-                "ed",
+                "self",
                 "-keystore",
                 store.toString(),
                 "-storepass",
@@ -119,8 +120,8 @@ final class TestPki {
         try (InputStream in = Files.newInputStream(store)) {
             keyStore.load(in, STORE_PASSWORD.toCharArray());
         }
-        var key = (java.security.PrivateKey) keyStore.getKey("ed", STORE_PASSWORD.toCharArray());
-        return new Ed25519Identity(key, Files.readString(cert));
+        var key = (java.security.PrivateKey) keyStore.getKey("self", STORE_PASSWORD.toCharArray());
+        return new Identity(key, Files.readString(cert));
     }
 
     /** Encodes a PKCS#8 DER private key as PEM. */
