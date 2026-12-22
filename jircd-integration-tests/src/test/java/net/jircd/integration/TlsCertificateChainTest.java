@@ -28,6 +28,8 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /**
  * #167: a PEM {@code certPath} holding a chain (leaf first, then intermediates) presents the whole
@@ -226,7 +228,7 @@ class TlsCertificateChainTest {
 
     @Test
     void aMatchingEd25519Pkcs12KeystoreStillLoads() throws Exception {
-        var id = TestPki.generateEd25519(dir, "ed-valid");
+        var id = TestPki.generateSelfSigned(dir, "ed-valid", "Ed25519");
         Path file = pkcs12("ed-valid-ks.p12", id.key(), id.certPem());
         KeyStore loaded = TlsCertificateLoader.load(keystoreListener(file));
         assertThat(loaded.getCertificateChain("jircd")).hasSize(1);
@@ -234,12 +236,127 @@ class TlsCertificateChainTest {
 
     @Test
     void anEd25519KeyForAnotherEd25519CertificateIsRejected() throws Exception {
-        var a = TestPki.generateEd25519(dir, "ed-a");
-        var b = TestPki.generateEd25519(dir, "ed-b");
+        var a = TestPki.generateSelfSigned(dir, "ed-a", "Ed25519");
+        var b = TestPki.generateSelfSigned(dir, "ed-b", "Ed25519");
         Path file = pkcs12("ed-mismatch.p12", a.key(), b.certPem());
         assertThatThrownBy(() -> TlsCertificateLoader.load(keystoreListener(file)))
                 .hasMessageContaining("does not match the first certificate")
                 .hasMessageContaining("ed-mismatch.p12");
+    }
+
+    @Test
+    void aMatchingRsassaPssPkcs12KeystoreStillLoads() throws Exception {
+        var id = TestPki.generateSelfSigned(dir, "pss-valid", "RSASSA-PSS");
+        Path file = pkcs12("pss-valid-ks.p12", id.key(), id.certPem());
+        KeyStore loaded = TlsCertificateLoader.load(keystoreListener(file));
+        assertThat(loaded.getCertificateChain("jircd")).hasSize(1);
+    }
+
+    @Test
+    void anRsassaPssKeyForAnotherRsassaPssCertificateIsRejected() throws Exception {
+        var a = TestPki.generateSelfSigned(dir, "pss-a", "RSASSA-PSS");
+        var b = TestPki.generateSelfSigned(dir, "pss-b", "RSASSA-PSS");
+        Path file = pkcs12("pss-mismatch.p12", a.key(), b.certPem());
+        var listener = keystoreListener(file);
+        assertThatThrownBy(() -> TlsCertificateLoader.load(listener))
+                .hasMessageContaining("does not match the first certificate")
+                .hasMessageContaining("pss-mismatch.p12");
+    }
+
+    /**
+     * The fixture's key is restricted to SHA-384, which keytool cannot make. It was generated in
+     * {@code src/test/resources/tls} with:
+     *
+     * <pre>
+     * openssl genpkey -algorithm RSA-PSS -pkeyopt rsa_keygen_bits:2048 \
+     *     -pkeyopt rsa_pss_keygen_md:sha384 -pkeyopt rsa_pss_keygen_mgf1_md:sha384 \
+     *     -pkeyopt rsa_pss_keygen_saltlen:48 -out pss.key
+     * openssl req -x509 -new -key pss.key -sha384 -subj /CN=localhost -days 36500 -out pss.crt
+     * openssl pkcs12 -export -inkey pss.key -in pss.crt -name jircd \
+     *     -passout pass:changeit -out rsassa-pss-sha384.p12
+     * rm pss.key pss.crt
+     * </pre>
+     */
+    @Test
+    void aMatchingSha384RestrictedRsassaPssKeystoreStillLoads() throws Exception {
+        Path file = Path.of(getClass().getResource("/tls/rsassa-pss-sha384.p12").toURI());
+        KeyStore loaded = TlsCertificateLoader.load(keystoreListener(file));
+        assertThat(loaded.getCertificateChain("jircd")).hasSize(1);
+    }
+
+    /** Same modulus, so a signature would verify, but TLS refuses the pair on every handshake. */
+    @Test
+    void anRsassaPssKeyForAPlainRsaCertificateOfTheSameModulusIsRejected() throws Exception {
+        var rsa = TestPki.generateSelfSigned(dir, "pss-rsa", "RSA");
+        var crt = (java.security.interfaces.RSAPrivateCrtKey) rsa.key();
+        var pssKey = rsassaPssKey(crt, null);
+        Path file = pkcs12("pss-rsa-cert.p12", pssKey, rsa.certPem());
+        var listener = keystoreListener(file);
+        assertThatThrownBy(() -> TlsCertificateLoader.load(listener))
+                .hasMessageContaining("does not match the first certificate")
+                .hasMessageContaining("pss-rsa-cert.p12");
+    }
+
+    /** The same RSA key as an RSASSA-PSS key with the given restrictions, or none. */
+    private static java.security.PrivateKey rsassaPssKey(
+            java.security.interfaces.RSAPrivateCrtKey crt,
+            java.security.spec.PSSParameterSpec restriction)
+            throws Exception {
+        return java.security.KeyFactory.getInstance("RSASSA-PSS")
+                .generatePrivate(
+                        new java.security.spec.RSAPrivateCrtKeySpec(
+                                crt.getModulus(),
+                                crt.getPublicExponent(),
+                                crt.getPrivateExponent(),
+                                crt.getPrimeP(),
+                                crt.getPrimeQ(),
+                                crt.getPrimeExponentP(),
+                                crt.getPrimeExponentQ(),
+                                crt.getCrtCoefficient(),
+                                restriction));
+    }
+
+    /**
+     * A keystore of the SHA-384 fixture, its certificate (minimum salt 48) and its re-salted key.
+     */
+    private Path resaltedSha384Keystore(int minimumSalt) throws Exception {
+        KeyStore fixture = KeyStore.getInstance("PKCS12");
+        try (var in = getClass().getResourceAsStream("/tls/rsassa-pss-sha384.p12")) {
+            fixture.load(in, "changeit".toCharArray());
+        }
+        var key =
+                (java.security.interfaces.RSAPrivateCrtKey)
+                        fixture.getKey("jircd", "changeit".toCharArray());
+        var restriction =
+                new java.security.spec.PSSParameterSpec(
+                        "SHA-384",
+                        "MGF1",
+                        java.security.spec.MGF1ParameterSpec.SHA384,
+                        minimumSalt,
+                        java.security.spec.PSSParameterSpec.TRAILER_FIELD_BC);
+        String certPem =
+                "-----BEGIN CERTIFICATE-----\n"
+                        + java.util.Base64.getMimeEncoder()
+                                .encodeToString(fixture.getCertificate("jircd").getEncoded())
+                        + "\n-----END CERTIFICATE-----\n";
+        return pkcs12("pss-salt-" + minimumSalt + ".p12", rsassaPssKey(key, restriction), certPem);
+    }
+
+    /** TLS signs with a salt as long as the digest, so a lower minimum on the key is harmless. */
+    @ParameterizedTest
+    @ValueSource(ints = {20, 32})
+    void anRsassaPssKeyWithALowerMinimumSaltThanItsCertificateStillLoads(int minimumSalt)
+            throws Exception {
+        Path file = resaltedSha384Keystore(minimumSalt);
+        KeyStore loaded = TlsCertificateLoader.load(keystoreListener(file));
+        assertThat(loaded.getCertificateChain("jircd")).hasSize(1);
+    }
+
+    @Test
+    void anRsassaPssKeyWhoseMinimumSaltExceedsTheDigestLengthIsRejected() throws Exception {
+        var listener = keystoreListener(resaltedSha384Keystore(64));
+        assertThatThrownBy(() -> TlsCertificateLoader.load(listener))
+                .hasMessageContaining("does not match the first certificate");
     }
 
     @Test

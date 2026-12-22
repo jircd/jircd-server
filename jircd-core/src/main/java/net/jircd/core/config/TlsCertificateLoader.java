@@ -24,13 +24,19 @@ import java.security.InvalidKeyException;
 import java.security.Key;
 import java.security.KeyFactory;
 import java.security.KeyStore;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.PrivateKey;
+import java.security.PublicKey;
 import java.security.Signature;
 import java.security.SignatureException;
 import java.security.cert.Certificate;
 import java.security.cert.CertificateFactory;
+import java.security.interfaces.RSAKey;
 import java.security.spec.InvalidKeySpecException;
+import java.security.spec.MGF1ParameterSpec;
 import java.security.spec.PKCS8EncodedKeySpec;
+import java.security.spec.PSSParameterSpec;
 import java.util.Base64;
 import java.util.Collection;
 import java.util.Collections;
@@ -45,6 +51,7 @@ import java.util.Collections;
  */
 public final class TlsCertificateLoader {
 
+    private static final String RSASSA_PSS = "RSASSA-PSS";
     private static final String PEM_KEY_HEADER = "-----BEGIN PRIVATE KEY-----";
     private static final String PEM_KEY_FOOTER = "-----END PRIVATE KEY-----";
     private static final String ENCRYPTED_PEM_KEY_HEADER = "-----BEGIN ENCRYPTED PRIVATE KEY-----";
@@ -138,9 +145,39 @@ public final class TlsCertificateLoader {
         return switch (privateKey.getAlgorithm()) {
             case "EC" -> "SHA256withECDSA";
             case "RSA" -> "SHA256withRSA";
+            case RSASSA_PSS -> RSASSA_PSS;
             case "EdDSA", "Ed25519", "Ed448" -> "EdDSA";
             default -> null;
         };
+    }
+
+    /**
+     * The parameters to probe an RSASSA-PSS key with. A key can be restricted to one hash, so its
+     * own parameters come first, then the certificate's; unrestricted keys take any. The salt is
+     * always as long as the digest, as in TLS: a restriction's salt length is only a minimum, and
+     * one above the digest length fails the probe as it would every handshake.
+     */
+    private static PSSParameterSpec pssParameters(PrivateKey privateKey, PublicKey publicKey)
+            throws NoSuchAlgorithmException {
+        PSSParameterSpec chosen =
+                new PSSParameterSpec(
+                        "SHA-256",
+                        "MGF1",
+                        MGF1ParameterSpec.SHA256,
+                        32,
+                        PSSParameterSpec.TRAILER_FIELD_BC);
+        if (privateKey instanceof RSAKey key && key.getParams() instanceof PSSParameterSpec own) {
+            chosen = own;
+        } else if (publicKey instanceof RSAKey key
+                && key.getParams() instanceof PSSParameterSpec certified) {
+            chosen = certified;
+        }
+        return new PSSParameterSpec(
+                chosen.getDigestAlgorithm(),
+                chosen.getMGFAlgorithm(),
+                chosen.getMGFParameters(),
+                MessageDigest.getInstance(chosen.getDigestAlgorithm()).getDigestLength(),
+                chosen.getTrailerField());
     }
 
     /**
@@ -153,15 +190,26 @@ public final class TlsCertificateLoader {
             throws GeneralSecurityException {
         String algorithm = probeAlgorithm(privateKey);
         if (algorithm == null) {
-            // A key type we cannot probe generically (e.g. RSASSA-PSS) is not checked.
+            // A key type we cannot probe generically is not checked.
             return;
         }
         byte[] probe = {1, 2, 3, 4};
         String mismatch = "private key does not match the first certificate in " + file + hint;
+        boolean pss = RSASSA_PSS.equals(algorithm);
+        // TLS fails every handshake of an RSASSA-PSS key with a plain RSA certificate, although
+        // a probe signature verifies when both have the same modulus.
+        if (pss && !RSASSA_PSS.equals(leaf.getPublicKey().getAlgorithm())) {
+            throw new GeneralSecurityException(mismatch);
+        }
         // A missing algorithm or another setup failure propagates with its own message. Only
         // the outcomes of an incompatible key and certificate count as a mismatch.
         Signature signer = Signature.getInstance(algorithm);
         Signature verifier = Signature.getInstance(algorithm);
+        if (pss) {
+            PSSParameterSpec parameters = pssParameters(privateKey, leaf.getPublicKey());
+            signer.setParameter(parameters);
+            verifier.setParameter(parameters);
+        }
         try {
             signer.initSign(privateKey);
             signer.update(probe);
