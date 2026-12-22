@@ -44,6 +44,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 @Timeout(20)
 class SendqOverflowTest {
     private static final Duration STEP = Duration.ofSeconds(5);
+    private static final int RESUMED_RECEIVE_BUFFER_BYTES = 65536;
     private static final String CONFIG =
             "sendqLimitBytes: 16384\nrateLimit:\n  bucketSize: 100000\n  refillRatePerSecond: 100000\n";
 
@@ -77,6 +78,9 @@ class SendqOverflowTest {
                     .asString()
                     .endsWith(" QUIT :SendQ exceeded");
             if (resumeReading) {
+                // With the 1024-byte receive buffer, draining can outlast the server's close-drain
+                // timeout on Linux, losing the best-effort ERROR; widen it before reading.
+                stuck.setReceiveBufferSize(RESUMED_RECEIVE_BUFFER_BYTES);
                 assertThat(stuck.readUntil("ERROR ", STEP))
                         .isEqualTo("ERROR :Closing Link: 127.0.0.1 (SendQ exceeded)");
                 assertThat(stuck.readLine()).isNull();
