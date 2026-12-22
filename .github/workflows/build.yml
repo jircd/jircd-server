@@ -29,6 +29,10 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        # Never clean the cache: warm builds read Gradle's parsed metadata, not the POMs,
+        # so cleanup deletes them and the next run re-fetches them (Maven Central 429s).
+        with:
+          cache-cleanup: never
 
       - name: Build and verify
         run: ./gradlew build testCodeCoverageReport --stacktrace

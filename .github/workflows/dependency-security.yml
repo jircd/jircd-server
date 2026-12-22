@@ -36,6 +36,9 @@ jobs:
           java-version: "25"
       - name: Submit Gradle dependency graph
         uses: gradle/actions/dependency-submission@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        # Keep cached POMs; see the Setup Gradle step in build.yml.
+        with:
+          cache-cleanup: never
 
   review:
     if: github.event_name == 'pull_request'
