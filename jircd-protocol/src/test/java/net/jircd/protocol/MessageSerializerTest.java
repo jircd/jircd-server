@@ -196,4 +196,47 @@ class MessageSerializerTest {
         assertThat(MessageSerializer.tagDataBytesAtMost(Map.of("a", "x".repeat(20_000_000)), 4094))
                 .isFalse();
     }
+
+    @Test
+    void fitTrailingLeavesAFittingReasonUnchanged() {
+        assertThat(MessageSerializer.fitTrailing("gone home", "a!i@h", Command.AWAY, "AWAY"))
+                .isEqualTo("gone home");
+        assertThat(MessageSerializer.fitTrailing("", "a!i@h", Command.AWAY, "AWAY")).isEmpty();
+    }
+
+    @Test
+    void fitTrailingCutsToExactlyTheCommandLimit() {
+        String fitted =
+                MessageSerializer.fitTrailing("x y".repeat(200), "a!i@h", Command.AWAY, "AWAY");
+
+        assertThat(awayBytes(fitted)).isEqualTo(MessageSerializer.MAX_COMMAND_BYTES);
+    }
+
+    @Test
+    void fitTrailingDoesNotSplitAMultiByteCharacter() {
+        String smile = "\uD83D\uDE00";
+        String fitted =
+                MessageSerializer.fitTrailing(
+                        "a " + smile.repeat(200), "a!i@h", Command.AWAY, "AWAY");
+
+        assertThat(fitted).startsWith("a " + smile).endsWith(smile);
+        assertThat(fitted.substring(2).length() % smile.length()).isZero();
+        assertThat(awayBytes(fitted))
+                .isBetween(
+                        MessageSerializer.MAX_COMMAND_BYTES - 3,
+                        MessageSerializer.MAX_COMMAND_BYTES);
+    }
+
+    @Test
+    void fitTrailingCountsOneColonForAReasonStartingWithAColon() {
+        String fitted =
+                MessageSerializer.fitTrailing(":".repeat(600), "a!i@h", Command.AWAY, "AWAY");
+
+        assertThat(awayBytes(fitted)).isEqualTo(MessageSerializer.MAX_COMMAND_BYTES);
+    }
+
+    private static int awayBytes(String reason) {
+        return MessageSerializer.commandBytes(
+                new Message(Map.of(), "a!i@h", Command.AWAY, "AWAY", List.of(reason)));
+    }
 }

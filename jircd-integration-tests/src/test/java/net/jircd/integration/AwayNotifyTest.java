@@ -17,6 +17,7 @@ package net.jircd.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
 
@@ -299,5 +300,42 @@ class AwayNotifyTest {
     /** Returns everything received up to the answer to a fresh PING. */
     private static String barrier(RawIrcClient client) throws Exception {
         return String.join("\n", client.readThroughPong(Duration.ofSeconds(5)));
+    }
+
+    @Test
+    void aLongReasonIsCutToFitTheNoticeOnAStatusChangeAndOnAJoin() throws Exception {
+        try (TestServer server = TestServer.start(AWAY_NOTIFY_ENABLED_YAML);
+                RawIrcClient alice = RawIrcClient.connectPlaintext(server.plaintextPort());
+                RawIrcClient bob = RawIrcClient.connectPlaintext(server.plaintextPort())) {
+
+            alice.registerAndAwaitWelcome("alice", "alice");
+            registerWithAwayNotify(bob, "bob");
+            bob.send("JOIN #lobby");
+            bob.readUntil("366", Duration.ofSeconds(5));
+            alice.send("JOIN #lobby");
+            alice.readUntil("366", Duration.ofSeconds(5));
+            barrier(bob);
+
+            alice.send("AWAY :" + "x".repeat(490));
+            alice.readUntil("306", Duration.ofSeconds(5));
+            assertCutNotice(barrier(bob), " AWAY x");
+
+            alice.send("PART #lobby");
+            alice.send("AWAY :" + "\u00e9".repeat(245));
+            alice.readUntil("306", Duration.ofSeconds(5));
+            barrier(bob);
+            alice.send("JOIN #lobby");
+            barrier(alice);
+            assertCutNotice(barrier(bob), " AWAY \u00e9");
+        }
+    }
+
+    private static void assertCutNotice(String received, String start) {
+        assertThat(received.lines().filter(line -> line.contains(start)))
+                .singleElement()
+                .satisfies(line ->
+                        assertThat(line.getBytes(StandardCharsets.UTF_8).length + 2)
+                                // No colon without a space, and no half characters.
+                                .isBetween(510, 512));
     }
 }

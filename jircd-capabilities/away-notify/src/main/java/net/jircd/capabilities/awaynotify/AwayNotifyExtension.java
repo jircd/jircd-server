@@ -26,6 +26,7 @@ import net.jircd.core.session.ClientSession;
 import net.jircd.protocol.CapabilityName;
 import net.jircd.protocol.Command;
 import net.jircd.protocol.Message;
+import net.jircd.protocol.MessageSerializer;
 
 /**
  * The {@code away-notify} capability (011-away-notify-batch FR-001 through FR-006): unlike {@code
@@ -51,7 +52,10 @@ public final class AwayNotifyExtension extends AbstractCapabilityExtension {
         registrar.onEvent(EventKind.JOINED, AwayNotifyExtension::joinNotice);
     }
 
-    /** {@code :<presented identity> AWAY [:<reason>]}; no parameter means the user is back. */
+    /**
+     * {@code :<presented identity> AWAY [:<reason>]}; no parameter means the user is back. A reason
+     * too long for one line is cut.
+     */
     static List<EventIntent> awayNotice(CommittedEvent event) {
         return notice(event, event.after());
     }
@@ -66,7 +70,14 @@ public final class AwayNotifyExtension extends AbstractCapabilityExtension {
         if (peers.isEmpty()) {
             return List.of();
         }
-        List<String> params = reason.isEmpty() ? List.of() : List.of(reason);
+        // Cut so the line, with the user's prefix, fits one wire line: an over-long notice is
+        // dropped.
+        List<String> params =
+                reason.isEmpty()
+                        ? List.of()
+                        : List.of(
+                                MessageSerializer.fitTrailing(
+                                        reason, event.subject(), Command.AWAY, "AWAY"));
         Message notice = new Message(Map.of(), event.subject(), Command.AWAY, "AWAY", params);
         return List.of(new EventIntent(notice, peers));
     }

@@ -34,6 +34,7 @@ import net.jircd.core.extension.capability.CommittedEvent;
 import net.jircd.core.extension.capability.EventIntent;
 import net.jircd.core.extension.capability.EventKind;
 import net.jircd.core.extension.capability.HookKind;
+import net.jircd.core.extension.capability.HookRegistration;
 import net.jircd.core.session.ChannelRegistry;
 import net.jircd.core.session.ClientSession;
 import net.jircd.core.session.NicknameRegistry;
@@ -92,7 +93,7 @@ class AwayNotifyExtensionTest {
         assertThat(descriptor.registrations())
                 .allSatisfy(
                         registration -> assertThat(registration.kind()).isEqualTo(HookKind.EVENT))
-                .extracting(registration -> registration.eventKind())
+                .extracting(HookRegistration::eventKind)
                 .containsExactly(EventKind.AWAY_CHANGED, EventKind.JOINED);
     }
 
