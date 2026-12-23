@@ -4,7 +4,7 @@
 
 **Created**: 2026-08-21
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "Implement the bare channel MODE query — `MODE #channel` with no flag
 argument — the one remaining loose end from the same deferred-scope cluster

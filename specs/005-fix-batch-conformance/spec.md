@@ -4,7 +4,7 @@
 
 **Created**: 2026-08-20
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "Fix a batch of 19 genuine conformance bugs surfaced by re-running the
 irctest suite against jircd-server, via the custom controller in the jircd org's fork. Every item

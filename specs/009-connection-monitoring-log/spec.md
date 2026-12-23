@@ -4,7 +4,7 @@
 
 **Created**: 2026-08-21
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "Log client connections for monitoring. Client connection ids must be unique, but also tokenized (no c1,c2,c3, etc), and consistent (server-sent ping must include token)" — amended: "Also set a configuration option for server-initiated ping command frequency, and set the default to 120 seconds"
 

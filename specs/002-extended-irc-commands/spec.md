@@ -4,7 +4,7 @@
 
 **Created**: 2026-08-19
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "Add spec coverage for seven IRC commands currently marked
 'Recognized only' (no handler) in the 001-ircv3-server feature's command catalog, approved

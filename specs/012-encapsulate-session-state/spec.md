@@ -4,7 +4,7 @@
 
 **Created**: 2026-10-16
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "GitHub issue #19 'Encapsulate channel and session state
 transitions': Channel and ClientSession expose live mutable state collections while handlers

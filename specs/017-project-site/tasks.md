@@ -10,6 +10,8 @@
 
 **Delivery**: stacked GitHub PRs, bottom-up squash merges, each passing `./gradlew build` and staying under about 120,000 diff characters (`git diff origin/main...HEAD | wc -c`). Workers never commit; the coordinator commits after the maintainer reviews the diff. Spec documents go in their own commit.
 
+**Unticked process steps**: T002, T003, T021, T022 and T046 are pre-PR steps for PRs that have merged (#160, #161, #169, #170); they stay unticked because parts have no record. Recorded: the claims check and Codex review of #160; the cross-vendor review of #161; the build, claims checks and cross-vendor review of #169. Not recorded: the speckit-analyze run (T002), the review-checklist checks (T003, T021, T046), quickstart scenario 6 (T046), and the build and cross-vendor review of #170. No implementation task is open.
+
 ## PR 1: Spec documents
 
 - [X] T001 Issue: [#159](https://github.com/jircd/jircd-server/issues/159) "[Feature] Project site at jircd.org with User, Administrator and Developer guides" (filed by the maintainer, so no search or filing remains). PR 1 and PR 2 say `part of #159`; the last PR of the stack (PR 3) says `fixes #159`
