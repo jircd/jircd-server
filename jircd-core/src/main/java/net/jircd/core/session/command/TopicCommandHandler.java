@@ -34,12 +34,14 @@ import net.jircd.protocol.MessageSerializer;
 import net.jircd.protocol.NumericReply;
 
 /**
- * {@code TOPIC} — view (any client) or set a channel's topic; setting requires operator privilege
- * only while {@code topic-lock} is active — any member may set it otherwise. A {@code
- * private}/{@code secret} channel is invisible to a non-member, non-administrator requester,
- * indistinguishable from a nonexistent one.
+ * {@code TOPIC} — view (any client) or set a channel's topic; only a member may set it, and needs
+ * operator privilege only while {@code topic-lock} is active. A {@code private}/{@code secret}
+ * channel is invisible to a non-member, non-administrator requester, indistinguishable from a
+ * nonexistent one.
  */
 public final class TopicCommandHandler implements CommandHandler {
+
+    private static final String TOPIC = "TOPIC";
 
     private final ChannelRegistry channelRegistry;
     private final ExtensionRegistry extensionRegistry;
@@ -75,7 +77,7 @@ public final class TopicCommandHandler implements CommandHandler {
                     session,
                     serverName.get(),
                     NumericReply.ERR_NEEDMOREPARAMS,
-                    List.of("TOPIC"),
+                    List.of(TOPIC),
                     "Not enough parameters");
             return;
         }
@@ -120,6 +122,16 @@ public final class TopicCommandHandler implements CommandHandler {
             return;
         }
 
+        if (!channel.members().contains(session)) {
+            Replies.sendFitted(
+                    session,
+                    serverName.get(),
+                    NumericReply.ERR_NOTONCHANNEL,
+                    List.of(channelName),
+                    "You're not on that channel");
+            return;
+        }
+
         // Operator privilege is only required while
         // topic-lock is active; any member may set the topic when it's off.
         if (channel.activeModes().contains(CoreChannelModes.TOPIC_LOCK)
@@ -149,7 +161,7 @@ public final class TopicCommandHandler implements CommandHandler {
         // Only the announcement is cut to the line limit; the stored topic stays whole.
         String announced =
                 MessageSerializer.fitTrailing(
-                        newTopic, identity, Command.TOPIC, "TOPIC", List.of(channel.name()));
+                        newTopic, identity, Command.TOPIC, TOPIC, List.of(channel.name()));
         if (announced.isEmpty() && !newTopic.isEmpty()) {
             // An empty topic reads as "cleared". Send it uncut so the size guard drops and logs it.
             announced = newTopic;
@@ -159,7 +171,7 @@ public final class TopicCommandHandler implements CommandHandler {
                         Map.of(),
                         identity,
                         Command.TOPIC,
-                        "TOPIC",
+                        TOPIC,
                         List.of(channel.name(), announced));
         Recipients.deliver(channel.members(), topicNotification);
     }

@@ -64,8 +64,9 @@ public final class MessageSerializer {
 
     /**
      * Cuts {@code reason} on a code-point boundary so the command section {@code [:prefix ]COMMAND
-     * :<reason>} fits 512 bytes including CRLF. Counted with the trailing-parameter colon (the
-     * serializer adds just one, also for a reason that itself starts with a colon).
+     * [:]<reason>} fits 512 bytes including CRLF. A byte is kept for the trailing-parameter colon
+     * only when the kept text needs one, because it contains a space or starts with a colon (the
+     * serializer adds just one).
      *
      * @param reason the trailing parameter to fit; returned unchanged if it already fits
      * @param prefix the message prefix without the leading colon, or {@code null} for none
@@ -92,17 +93,19 @@ public final class MessageSerializer {
     public static String fitTrailing(
             String reason, String prefix, Command command, String raw, List<String> leading) {
         List<String> placeholder = new ArrayList<>(leading);
-        placeholder.add(" ");
+        placeholder.add("x"); // one byte, sent without a colon
         int budget =
                 MAX_COMMAND_BYTES
                         - commandBytes(new Message(Map.of(), prefix, command, raw, placeholder))
                         + 1; // the placeholder's own byte
         StringBuilder fitted = new StringBuilder();
         int bytes = 0;
+        boolean needsColon = reason.startsWith(":");
         for (int cp : reason.codePoints().toArray()) {
             String ch = Character.toString(cp);
             int size = utf8Bytes(ch);
-            if (bytes + size > budget) {
+            needsColon |= cp == ' ';
+            if (bytes + size + (needsColon ? 1 : 0) > budget) {
                 break;
             }
             fitted.append(ch);

@@ -206,6 +206,34 @@ class GrandfatheredReplyTest {
                 .isEqualTo(":" + identity + " TOPIC " + name + " :\r\n");
     }
 
+    @Test
+    void topicTooLongToAnnounceIsCutInTheNoticeAndStoredWhole() throws Exception {
+        ClientSession owner = session("n".repeat(100));
+        ClientSession observer = session("observer");
+        String identity = PresentedIdentity.presentedForm(owner, extensions);
+        String name = "#" + "c".repeat(200);
+        var channel = channels.join(name, owner, ignored -> true).orElseThrow().channel();
+        channels.join(name, observer, ignored -> true).orElseThrow();
+        var handler = new TopicCommandHandler(channels, extensions, () -> SERVER, () -> 390);
+        String topic = "word ".repeat(70).strip();
+        ByteArrayOutputStream observed = new ByteArrayOutputStream();
+
+        try (SessionWriter writer = new SessionWriter(observer, observed, TagRenderer.NONE)) {
+            observer.attachWriter(writer);
+            HandlerHarness.run(handler, owner, "TOPIC " + name + " :" + topic);
+        }
+
+        String head = ":" + identity + " TOPIC " + name + " :";
+        String line = observed.toString(StandardCharsets.UTF_8);
+        assertThat(line).startsWith(head).endsWith("\r\n");
+        assertThat(line.getBytes(StandardCharsets.UTF_8))
+                .hasSize(MessageSerializer.MAX_COMMAND_BYTES);
+        String announced = line.substring(head.length(), line.length() - 2);
+        assertThat(announced).isNotEmpty().hasSizeLessThan(topic.length());
+        assertThat(topic).startsWith(announced);
+        assertThat(channel.topic()).isEqualTo(topic);
+    }
+
     private static int topicRoom(String identity, String channel) {
         return MessageSerializer.fitTrailing(
                         "x".repeat(600), identity, Command.TOPIC, "TOPIC", List.of(channel))

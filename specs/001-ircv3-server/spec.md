@@ -764,7 +764,8 @@ their presented (not real) hostname.
   cleanup and notification purposes. The server MUST also respond to a
   client-initiated liveness probe immediately, regardless of whether the
   server has probed that connection itself.
-- **FR-040**: The server MUST allow any client to view a channel's current
+- **FR-040** (refined by 006 FR-007 to FR-009: any member may set the topic
+  unless topic-lock is on): The server MUST allow any client to view a channel's current
   topic (or a clear "no topic set" indication if none has been set) —
   subject to FR-047's private/secret exception — and MUST allow a
   channel operator to set or change it, notifying current members of the
