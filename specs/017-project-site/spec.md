@@ -150,7 +150,7 @@ A person who lands on the repository's page wants a short README: what the proje
 
 ### Measurable Outcomes
 
-- **SC-001**: A first-time visitor can say what the project is, what is distinctive and its status, from the home page alone, in under 2 minutes.
+- **SC-001**: A first-time visitor can say what the project is, what is distinctive, the implemented IRC features and where the releases are, from the home page alone, in under 2 minutes.
 - **SC-002**: A first-time operator starts a working server by following only the Administrator Guide, with no step needing outside knowledge, in under 15 minutes.
 - **SC-003**: 100% of configuration keys, commands, IRCv3 capabilities and channel modes the server implements appear in the guides, and 0 documented ones are unknown to the server, as confirmed by the claims check.
 - **SC-004**: 0 broken internal links on the published site, including links into the API reference, enforced on every pull request.
