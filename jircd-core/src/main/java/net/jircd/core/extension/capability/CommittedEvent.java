@@ -22,6 +22,10 @@ import java.util.Objects;
  * after} are empty strings when the transition has no such value, and so is {@code actor} when the
  * subject caused the transition itself.
  *
+ * <p>{@code awayReason} is the subject's away message, sampled once when the event is published.
+ * Only {@link EventKind#JOINED} supplies it. It is empty when the joining user is not away, and for
+ * every other kind.
+ *
  * <p>Only events caused by one session's own commands are ordered, in the order it issued them; see
  * {@link EventKind}.
  */
@@ -32,7 +36,8 @@ public record CommittedEvent(
         String before,
         String after,
         Audience audience,
-        String actor) {
+        String actor,
+        String awayReason) {
 
     public CommittedEvent {
         Objects.requireNonNull(kind);
@@ -41,6 +46,19 @@ public record CommittedEvent(
         Objects.requireNonNull(after);
         Objects.requireNonNull(audience);
         Objects.requireNonNull(actor);
+        Objects.requireNonNull(awayReason);
+    }
+
+    /** An event that supplies no away reason. */
+    public CommittedEvent(
+            EventKind kind,
+            long operationId,
+            String subject,
+            String before,
+            String after,
+            Audience audience,
+            String actor) {
+        this(kind, operationId, subject, before, after, audience, actor, "");
     }
 
     /** An event the subject caused itself. */
