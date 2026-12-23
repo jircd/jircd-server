@@ -50,6 +50,9 @@ notice for each transition while a client who has not opted in receives neither.
 4. **Given** two users share more than one channel together, **When** one of them changes
    their away status, **Then** the other receives exactly one notice of the change, not one
    per shared channel.
+5. **Given** a user is already marked away, **When** they join a channel (with JOIN, or an
+   administrator with SAJOIN), **Then** each opted-in member of that channel receives, after
+   the join, a notice with their away reason, and the joining user receives none.
 
 ---
 
@@ -131,6 +134,10 @@ sent.
   for clients who never opt in.
 - **FR-006**: System MUST NOT send a notice to an opted-in client about a status change from a
   user with whom they share no channel.
+- **FR-013**: When a user who is marked away joins a channel, System MUST send each other
+  member of that channel who opted into away-status-change notification a notice with the
+  user's away reason, after the join is announced. Each joined channel is notified separately;
+  this is not a status change, so FR-004's limit does not apply to it.
 - **FR-007**: System MUST offer a general-purpose message-grouping capability, independently
   toggleable during capability negotiation, that lets the server mark a set of related
   messages it sends to a client as belonging together.

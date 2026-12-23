@@ -16,7 +16,7 @@ also list `away-notify` and `batch`, alongside the three pre-existing capabiliti
 
 | Capability | Effect once negotiated |
 |---|---|
-| `away-notify` | The negotiating session receives an `AWAY` notice (see below) whenever a user sharing a channel with it changes its away status — set, changed, or cleared. |
+| `away-notify` | The negotiating session receives an `AWAY` notice (see below) whenever a user sharing a channel with it changes its away status — set, changed, or cleared — and whenever an away user joins one of its channels. |
 
 **Notice format** — reuses the existing `AWAY` command token, sent server→client (never
 client→server in this direction):
@@ -25,6 +25,7 @@ client→server in this direction):
 |---|---|---|---|
 | `:nick!user@host AWAY :<reason>` | S→C | A user sets or changes their away reason (any successful `AWAY <text>` on that user's own connection) | Every currently connected session that (a) has negotiated `away-notify`, and (b) shares at least one channel with the changed user — deduplicated to one notice per recipient regardless of shared-channel count |
 | `:nick!user@host AWAY` (no trailing parameter) | S→C | A user clears their away status (a successful bare `AWAY` on that user's own connection) | Same recipient rule as above |
+| `:nick!user@host AWAY :<reason>`, after the `JOIN` line | S→C | A user who is away joins a channel (`JOIN` or `SAJOIN`) | Each other member of the joined channel that has negotiated `away-notify`, once per joined channel (FR-013) |
 
 **Contract notes**:
 
@@ -39,6 +40,8 @@ client→server in this direction):
   with the user, never the user itself. Core narrows the notice to recipients that negotiated
   the capability and delivers it; a listener fault never undoes the away state. Without the
   module the state and confirmations are unchanged and no notice is sent.
+- **Join** (#198): the committed `JOINED` event carries the joining user's away reason, sampled
+  once at publication (empty when not away). The module sends nothing for an empty reason.
 - A recipient who has not negotiated `away-notify` observes zero behavior change from this
   feature — the underlying `AWAY` command's existing behavior for the sender themselves, and
   for `WHOIS`/`WHO`/`PRIVMSG`'s existing away-reply behavior, is entirely unchanged (FR-005).
