@@ -4,7 +4,7 @@
 
 **Created**: 2026-08-20
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "TLS support as it is right now will cause issues if every time you
 restart the server a new cert is created. Instead, only enable TLS support if configuration

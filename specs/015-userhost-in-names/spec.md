@@ -4,7 +4,7 @@
 
 **Created**: 2026-10-27
 
-**Status**: Draft — awaiting review before implementation
+**Status**: Implemented
 
 **Input**: [Issue #117](https://github.com/jircd/jircd-server/issues/117): Implement the userhost-in-names capability.
 

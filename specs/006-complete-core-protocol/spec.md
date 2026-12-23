@@ -4,7 +4,7 @@
 
 **Created**: 2026-08-21
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "Complete a batch of core RFC1459/RFC2812 IRC protocol functionality
 that prior features deliberately scoped out and documented as exclusions: channel modes

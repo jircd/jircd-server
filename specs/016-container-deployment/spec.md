@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-03
 
-**Status**: Draft — awaiting review before planning
+**Status**: Implemented
 
 **Input**: User description: "Server deployment packaging: provide an official container image for jircd in two variants built from one build definition — a JVM image and a GraalVM native-image variant, possibly combined. Container-ready runtime: console-only logging, a fixed config location with read-only config and TLS files, the standard IRC ports, a non-root user, and correct handling of reload and stop signals. Extensions are fixed when the native executable is built. Native acceptance needs a smoke test (registration, TLS, OPER, reload) and a load comparison against the JVM variant. CI builds the images."
 

@@ -4,7 +4,7 @@
 
 **Created**: 2026-08-20
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "Fix conformance findings surfaced by running the irctest suite
 against jircd-server: QUIT missing an ERROR acknowledgment, an empty USER realname being

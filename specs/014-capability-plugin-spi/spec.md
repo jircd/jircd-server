@@ -4,7 +4,7 @@
 
 **Created**: 2026-10-22
 
-**Status**: Draft — ready for design review; implementation requires user review.
+**Status**: Implemented
 
 **Input**: Make the existing capability modules own their behavior through a real plugin SPI, including runtime cancellation and capability notifications. Covers [#98](https://github.com/jircd/jircd-server/issues/98) and [#97](https://github.com/jircd/jircd-server/issues/97).
 

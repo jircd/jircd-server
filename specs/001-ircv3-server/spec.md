@@ -4,7 +4,7 @@
 
 **Created**: 2026-08-15
 
-**Status**: Draft
+**Status**: Implemented, except User Story 3 (authentication), which is deferred
 
 **Input**: User description: "Build a modular IRCv3 server in Java with the latest capabilities"
 

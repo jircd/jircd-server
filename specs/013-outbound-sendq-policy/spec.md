@@ -4,7 +4,7 @@
 
 **Created**: 2026-10-18
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "GitHub issue #50 'Handle outbound-queue overflow during large-channel
 JOIN storms': decide, document and implement how the server behaves when a burst of channel

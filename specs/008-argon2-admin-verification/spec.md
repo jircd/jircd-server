@@ -4,7 +4,7 @@
 
 **Created**: 2026-08-21
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "Implement actual Argon2 verification for administrator credentials, closing a bug where ConfigurationLoader accepts $argon2-prefixed hashedPassword values as a recognized format but AdminCredentialVerifier can never verify them."
 

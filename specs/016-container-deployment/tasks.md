@@ -229,7 +229,7 @@
 - [X] T050 Run `./gradlew build` (tests, Spotless, SpotBugs, PMD, coverage floor 85% line / 75% branch) and the full `containerTest` against both local images. Record the results in `validation/tests.md`.
 - [X] T051 Check the diff against `.github/REVIEW_CHECKLIST.md`: failure and cleanup paths in drain and the applier, concurrency of reload against shutdown, and hostile configuration input. Then run local Sonar per AGENTS.md and fix every open issue on the branch.
 - [X] T052 Get an independent cross-vendor review (Codex) of the diff against the checklist. Fix the real findings, and record dispositions in `specs/016-container-deployment/validation/review.md`.
-- [ ] T053 Update `spec.md` Status, mark the completed tasks here, and stop for the user's review before committing or opening the PR.
+- [X] T053 Update `spec.md` Status, mark the completed tasks here, and stop for the user's review before committing or opening the PR.
 
 ## Dependencies and Execution Order
 

@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-18
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "Replace the 2010 legacy GitHub Pages site (one auto-generated page at jircd.org) with a modern project site that is the project's front page. The README becomes a short quick guide; the details move to documentation guides on the site. Javadoc for the extension API is published with it."
 

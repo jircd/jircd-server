@@ -4,7 +4,7 @@
 
 **Created**: 2026-08-22
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "the irc server must have the wallops functionality. An admin must be able to send notices via the wallops command, and users must be able to set mode +w to receive those notices"
 

@@ -4,7 +4,7 @@
 
 **Created**: 2026-08-22
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "Add IRCv3 `away-notify` and `batch` capabilities as new
 independently-toggleable capability modules, following the same pattern as the existing
