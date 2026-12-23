@@ -48,12 +48,21 @@ jobs:
       - name: Create GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        # A hyphen marks a semantic-versioning pre-release (0.1.0-beta.1). Without --prerelease,
+        # GitHub would show it as an ordinary release and could label it "Latest".
         run: |
-          gh release create "${{ github.ref_name }}" \
+          flags=()
+          case "${VERSION}" in
+            *-*) flags+=(--prerelease) ;;
+          esac
+          gh release create "${GITHUB_REF_NAME}" \
             jircd-server/build/distributions/*.zip \
             jircd-server/build/distributions/*.tar \
-            --title "${{ github.ref_name }}" \
-            --generate-notes
+            --title "${GITHUB_REF_NAME}" \
+            --verify-tag \
+            --generate-notes \
+            "${flags[@]}"
 
   # Release tags are immutable, so each image is built from the release commit and smoke-tested
   # before anything is pushed. A failing smoke test leaves the release without that image. The

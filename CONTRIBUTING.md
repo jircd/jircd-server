@@ -85,10 +85,28 @@ git config blame.ignoreRevsFile .git-blame-ignore-revs
 ## Releasing
 
 Maintainers cut a release by pushing a tag matching `vX.Y.Z` (e.g. `v0.2.0`)
-to `main`. [`.github/workflows/release.yml`](.github/workflows/release.yml)
+on a commit on `main`. [`.github/workflows/release.yml`](.github/workflows/release.yml)
 then builds a standalone distribution stamped with that version (overriding
 the `0.1.0-SNAPSHOT` in `gradle.properties` for the build) and publishes it
-as a GitHub Release with the `distZip`/`distTar` archives attached.
+as a GitHub Release with the `distZip`/`distTar` archives attached. It also
+builds and smoke-tests the JVM and native container images, and pushes them
+to GHCR as `X.Y.Z` and `X.Y.Z-jvm` (the same image) and `X.Y.Z-native`. Each
+image is pushed only if its own smoke test passes.
+
+A pre-release uses a hyphenated version, such as `v0.2.0-beta.1`. Its GitHub
+Release is marked as a pre-release, so it is not shown as the latest release.
+To cut one, on an up-to-date `main`:
+
+```sh
+git tag v0.2.0-beta.1
+git push origin v0.2.0-beta.1
+```
+
+Push only the tag. Do not create the release on GitHub by hand: the workflow
+creates it, and it fails before publishing any image if a release already
+exists for the tag. If a later job fails, use "Re-run failed jobs", not
+"Re-run all jobs", for the same reason: re-running the release job would fail
+on the release it already created.
 
 ## Questions
 
