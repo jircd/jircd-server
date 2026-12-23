@@ -42,6 +42,8 @@ client→server in this direction):
   module the state and confirmations are unchanged and no notice is sent.
 - **Join** (#198): the committed `JOINED` event carries the joining user's away reason, sampled
   once at publication (empty when not away). The module sends nothing for an empty reason.
+- **Long reasons**: if a notice line would exceed 512 bytes including CRLF, the reason is cut on a
+  character boundary to fit, on a status change and on a join.
 - A recipient who has not negotiated `away-notify` observes zero behavior change from this
   feature — the underlying `AWAY` command's existing behavior for the sender themselves, and
   for `WHOIS`/`WHO`/`PRIVMSG`'s existing away-reply behavior, is entirely unchanged (FR-005).

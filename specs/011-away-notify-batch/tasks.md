@@ -206,6 +206,16 @@ against T007-T009; all should pass. Deliverable on its own without User Story 1 
 
 ---
 
+## Phase 6: Away users joining a channel (#198, FR-013)
+
+- [X] T014 [US1] Send the `AWAY` notice from `AwayNotifyExtension` when an away user joins a
+      channel (`JOINED` event carries the away reason), cutting a long reason to fit 512 bytes
+      (`MessageSerializer.fitTrailing`).
+- [X] T015 [US1] Cover the join notice and long reasons in `AwayNotifyExtensionTest`,
+      `CommittedEventTest`, `MessageSerializerTest` and `AwayNotifyTest`.
+
+---
+
 ## Dependencies & Execution Order
 
 ### Phase Dependencies

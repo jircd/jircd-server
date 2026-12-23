@@ -3,7 +3,7 @@
 ## Away-Status Change Notice
 
 A real-time, one-to-one server-to-client message identifying a user whose away status just
-changed and their resulting state. Not persisted, not replayed — a recipient who wasn't
+changed and their resulting state, or an away user who has just joined a channel (FR-013). Not persisted, not replayed — a recipient who wasn't
 connected and opted in at the moment of the change simply never sees it (spec.md's Key
 Entities section; consistent with how `WALLOPS` notices already work).
 
@@ -11,7 +11,7 @@ Entities section; consistent with how `WALLOPS` notices already work).
 |---|---|
 | Sender identity | The changed user's `nick!user@host` hostmask, built via `PresentedIdentity.presentedForm` — the same cloak-aware presentation `NICK`'s own channel-mate broadcast already uses, so a recipient never sees the real hostname of a user with `cloak` enabled. `AWAY` requires no privilege at all, unlike `WALLOPS` (administrator-only, and not itself cloak-aware) — cloak-awareness here is not optional. |
 | New state | Either "away, with a reason" or "no longer away." |
-| Reason | Present only when the new state is "away" — the exact text the sender's own `AWAY <text>` call supplied. Absent (no trailing parameter) when the new state is "no longer away." |
+| Reason | Present only when the new state is "away" — the text the sender's own `AWAY <text>` call supplied, cut on a character boundary if the notice line would exceed 512 bytes. Absent (no trailing parameter) when the new state is "no longer away." |
 
 **Relationships**
 
@@ -20,6 +20,8 @@ Entities section; consistent with how `WALLOPS` notices already work).
   contains `away-notify`) − {the changed user's own session}.
 - One notice is generated per underlying `AWAY` command invocation that actually sets, changes,
   or clears a reason — not per channel, per FR-004's one-notice-per-recipient guarantee.
+- When an away user joins a channel, each other opted-in member of that channel receives one notice
+  after the `JOIN`; each joined channel is notified separately (FR-013).
 
 **Validation rules**
 

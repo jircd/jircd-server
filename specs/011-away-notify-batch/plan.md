@@ -10,7 +10,8 @@ Two independently-toggleable IRCv3 capabilities, added as new `jircd-capabilitie
 following the exact pattern `message-tags`/`server-time`/`echo-message` already established.
 `away-notify` broadcasts the existing `AWAY` command's state changes (set/change/clear) to
 every opted-in session sharing a channel with the sender, deduplicated to one notice per
-recipient regardless of shared-channel count. `batch` is general-purpose message-grouping
+recipient regardless of shared-channel count. When a user who is away joins a channel (`JOIN` or
+`SAJOIN`), its other opted-in members get the same notice after the join (FR-013). `batch` is general-purpose message-grouping
 plumbing on `SessionWriter` — wraps a caller-supplied list of messages in `BATCH +ref`/`BATCH
 -ref` framing with a `batch=ref` tag on each member, but only for a recipient who negotiated
 both `batch` and `message-tags`; falls back to unwrapped delivery otherwise. Nothing in this
