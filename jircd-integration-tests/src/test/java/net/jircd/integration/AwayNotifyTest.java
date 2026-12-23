@@ -318,11 +318,15 @@ class AwayNotifyTest {
 
             alice.send("AWAY :" + "x".repeat(490));
             alice.readUntil("306", Duration.ofSeconds(5));
+            // 306 is queued before the notice; alice's PONG comes after both.
+            barrier(alice);
             assertCutNotice(barrier(bob), " AWAY x");
 
             alice.send("PART #lobby");
             alice.send("AWAY :" + "\u00e9".repeat(245));
             alice.readUntil("306", Duration.ofSeconds(5));
+            // 306 is queued before the notice; alice's PONG comes after both.
+            barrier(alice);
             barrier(bob);
             alice.send("JOIN #lobby");
             barrier(alice);
