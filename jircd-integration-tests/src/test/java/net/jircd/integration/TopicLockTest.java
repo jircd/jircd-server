@@ -72,4 +72,48 @@ class TopicLockTest {
                     .contains("ops always can");
         }
     }
+
+    @Test
+    void nonMemberCannotSetTheTopicWhetherOrNotTopicLockIsOn() throws Exception {
+        try (TestServer server = TestServer.start();
+                RawIrcClient foo = RawIrcClient.connectPlaintext(server.plaintextPort());
+                RawIrcClient bar = RawIrcClient.connectPlaintext(server.plaintextPort());
+                RawIrcClient baz = RawIrcClient.connectPlaintext(server.plaintextPort())) {
+
+            foo.registerAndAwaitWelcome("foo", "foo"); // operator via first-join
+            foo.send("JOIN #chan");
+            foo.readUntil("366", Duration.ofSeconds(5));
+            bar.registerAndAwaitWelcome("bar", "bar");
+            bar.send("JOIN #chan");
+            bar.readUntil("366", Duration.ofSeconds(5));
+            foo.readUntil("JOIN #chan", Duration.ofSeconds(5));
+            baz.registerAndAwaitWelcome("baz", "baz");
+
+            assertOutsiderIsRejected(baz, foo, bar); // -t
+            baz.send("TOPIC #chan");
+            assertThat(baz.readUntil(" 331 ", Duration.ofSeconds(5))).contains("#chan");
+
+            foo.send("MODE #chan +t");
+            foo.readUntil("MODE #chan +t", Duration.ofSeconds(5));
+            bar.readUntil("MODE #chan +t", Duration.ofSeconds(5));
+            assertOutsiderIsRejected(baz, foo, bar);
+            baz.send("TOPIC #chan");
+            assertThat(baz.readUntil(" 331 ", Duration.ofSeconds(5))).contains("#chan");
+        }
+    }
+
+    private static void assertOutsiderIsRejected(
+            RawIrcClient outsider, RawIrcClient op, RawIrcClient member) throws Exception {
+        outsider.send("TOPIC #chan :intruder");
+        assertThat(outsider.readUntil(" 442 ", Duration.ofSeconds(5)))
+                .endsWith(" 442 baz #chan :You're not on that channel");
+        assertNoTopicLine(op);
+        assertNoTopicLine(member);
+    }
+
+    private static void assertNoTopicLine(RawIrcClient client) throws Exception {
+        client.send("PING barrier");
+        assertThat(client.readThroughPong(Duration.ofSeconds(5)))
+                .noneMatch(line -> line.contains(" TOPIC "));
+    }
 }

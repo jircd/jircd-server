@@ -235,6 +235,93 @@ class MessageSerializerTest {
         assertThat(awayBytes(fitted)).isEqualTo(MessageSerializer.MAX_COMMAND_BYTES);
     }
 
+    @Test
+    void fitTrailingCountsTheLeadingParameters() {
+        String fitted =
+                MessageSerializer.fitTrailing(
+                        "x y".repeat(200), "a!i@h", Command.TOPIC, "TOPIC", List.of("#chan"));
+
+        assertThat(topicBytes(fitted)).isEqualTo(MessageSerializer.MAX_COMMAND_BYTES);
+    }
+
+    @Test
+    void fitTrailingWithLeadingParametersDoesNotSplitAMultiByteCharacter() {
+        String accented = "\u00E9";
+        String fitted =
+                MessageSerializer.fitTrailing(
+                        "a " + accented.repeat(300),
+                        "a!i@h",
+                        Command.TOPIC,
+                        "TOPIC",
+                        List.of("#chan"));
+
+        assertThat(fitted).startsWith("a ").endsWith(accented);
+        assertThat(topicBytes(fitted))
+                .isBetween(
+                        MessageSerializer.MAX_COMMAND_BYTES - 1,
+                        MessageSerializer.MAX_COMMAND_BYTES);
+    }
+
+    @Test
+    void fitTrailingWithLeadingParametersLeavesShortTextUnchanged() {
+        assertThat(
+                        MessageSerializer.fitTrailing(
+                                "hello there", "a!i@h", Command.TOPIC, "TOPIC", List.of("#chan")))
+                .isEqualTo("hello there");
+        assertThat(
+                        MessageSerializer.fitTrailing(
+                                "", "a!i@h", Command.TOPIC, "TOPIC", List.of("#chan")))
+                .isEmpty();
+    }
+
+    @Test
+    void fitTrailingKeepsAOneWordTextThatExactlyFillsTheLine() {
+        // A one-word trailing parameter is sent without a colon, so no byte is kept for one.
+        String word = "x".repeat(topicRoomWithoutColon());
+
+        assertThat(fitTopic(word)).isEqualTo(word);
+        assertThat(topicBytes(word)).isEqualTo(MessageSerializer.MAX_COMMAND_BYTES);
+    }
+
+    @Test
+    void fitTrailingCutsAOneWordTextOneByteTooLong() {
+        String word = "x".repeat(topicRoomWithoutColon());
+
+        assertThat(fitTopic(word + "x")).isEqualTo(word);
+    }
+
+    @Test
+    void fitTrailingKeepsAByteForTheColonOnceTheTextHasASpace() {
+        String head = "x".repeat(topicRoomWithoutColon() - 1);
+
+        String fitted = fitTopic(head + " \u00E9");
+
+        assertThat(fitted).isEqualTo(head);
+        assertThat(topicBytes(fitted)).isLessThanOrEqualTo(MessageSerializer.MAX_COMMAND_BYTES);
+    }
+
+    @Test
+    void fitTrailingKeepsAByteForTheColonForATextStartingWithAColon() {
+        String fitted = fitTopic(":" + "x".repeat(600));
+
+        assertThat(fitted).hasSize(topicRoomWithoutColon() - 1);
+        assertThat(topicBytes(fitted)).isEqualTo(MessageSerializer.MAX_COMMAND_BYTES);
+    }
+
+    private static String fitTopic(String topic) {
+        return MessageSerializer.fitTrailing(
+                topic, "a!i@h", Command.TOPIC, "TOPIC", List.of("#chan"));
+    }
+
+    private static int topicRoomWithoutColon() {
+        return MessageSerializer.MAX_COMMAND_BYTES - topicBytes("x") + 1;
+    }
+
+    private static int topicBytes(String topic) {
+        return MessageSerializer.commandBytes(
+                new Message(Map.of(), "a!i@h", Command.TOPIC, "TOPIC", List.of("#chan", topic)));
+    }
+
     private static int awayBytes(String reason) {
         return MessageSerializer.commandBytes(
                 new Message(Map.of(), "a!i@h", Command.AWAY, "AWAY", List.of(reason)));
