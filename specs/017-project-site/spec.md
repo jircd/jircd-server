@@ -16,11 +16,11 @@ Someone follows the project's public address (`jircd.org`), or the link in the r
 
 **Why this priority**: The front page is the first contact with the project. Replacing it is the reason for the feature, and it delivers value even before any guide exists.
 
-**Independent Test**: Open the site's home page on a clean browser profile. Within two minutes, with no other source, state what the project is, what is distinctive about it, its current status, and start a server by copy-pasting the quick start.
+**Independent Test**: Open the site's home page on a clean browser profile. Within two minutes, with no other source, state what the project is, what is distinctive about it, which IRC features it implements, where its releases are, and start a server by copy-pasting the quick start.
 
 **Acceptance Scenarios**:
 
-1. **Given** a visitor on the home page, **When** they read it, **Then** they find a description of the project, what is distinctive (a modular core with extensions that can be switched on and off while the server runs), the current status, a quick start, and links to the repository, the guides and the API reference.
+1. **Given** a visitor on the home page, **When** they read it, **Then** they find a description of the project, what is distinctive (a modular core with extensions that can be switched on and off while the server runs), the implemented IRC features, a quick start, and links to the releases, the repository, the guides and the API reference.
 2. **Given** a visitor who types `jircd.org` or `www.jircd.org`, **When** the page loads, **Then** it is the new site, served over HTTPS with a valid certificate, and no content of the 2010 page remains.
 3. **Given** a visitor on a phone, **When** they open any page, **Then** the page is readable without horizontal scrolling and the navigation is reachable.
 4. **Given** a visitor who prefers a dark colour scheme, **When** they open the site, **Then** the site follows that preference and stays readable.
@@ -122,13 +122,13 @@ A person who lands on the repository's page wants a short README: what the proje
 ### Functional Requirements
 
 - **FR-001**: The project MUST have a public website served at `jircd.org` (and `www.jircd.org`) over HTTPS with a valid certificate, replacing the legacy page.
-- **FR-002**: The home page MUST present: the project description, what is distinctive (modular core with runtime-toggleable extensions), the current status, a quick start, and links to the repository, the guides and the API reference.
+- **FR-002**: The home page MUST present: the project description, what is distinctive (modular core with runtime-toggleable extensions), the implemented IRC features, a quick start, and links to the releases, the repository, the guides and the API reference.
 - **FR-003**: The site MUST have a User Guide covering connecting with a client, TLS, supported commands, IRCv3 capabilities and channel modes.
 - **FR-004**: The site MUST have an Administrator Guide covering: installing by container or standalone build, the configuration reference, logging, reload and stop, OPER protection, connection limits, the registration timeout, the message of the day and admin contact, the listener backlog, generating administrator credentials, and the SendQ policy.
 - **FR-005**: The site MUST have a Developer Guide covering: build and test, the module layout, writing a capability provider (SPI), and a link to `CONTRIBUTING.md` for contributing.
 - **FR-006**: The site MUST publish an API reference at `/api/`, generated from the source, covering only the extension API (the types a capability provider or server extension author uses). Identifying exactly which packages form that API is part of planning.
 - **FR-007**: The guide sources MUST be Markdown files under `site/src/content/docs/{user,admin,developer}/` so Starlight and its link validator index them and they remain readable on GitHub. This MUST be the single copy of that content; top-level `docs/README.md` points to it. The home page is the one exception in format (`site/src/content/docs/index.mdx`, MDX, in the same collection).
-- **FR-008**: The README MUST shrink to a quick guide of about 100 lines that keeps the badges and links to the site and the guides; content it gives up MUST move to a guide or to the Home page ("What is JIRCD?" and "Project status" go to the Home page), not disappear.
+- **FR-008**: The README MUST shrink to a quick guide of about 100 lines that keeps the badges and links to the site and the guides; content it gives up MUST move to a guide or to the Home page ("What is JIRCD?" and the IRC support summary go to the Home page), not disappear.
 - **FR-009**: Every factual claim in the guides (commands, capabilities, modes, configuration keys and defaults, behaviours) MUST be checked against the code and tests before the pull request that publishes it.
 - **FR-010**: Pull requests that change the site, the guides or the extension API sources MUST build the site and the API reference, check internal links including every link and anchor into the API reference, and reject a package lockfile that resolves any package outside the npm registry; a failure MUST fail the pull request and MUST NOT publish.
 - **FR-011**: Changes merged to the main branch that touch the site, the guides or the extension API sources MUST publish automatically; a manual run MUST also be possible; only runs on the main branch deploy (a manual run from another branch builds only).
@@ -150,7 +150,7 @@ A person who lands on the repository's page wants a short README: what the proje
 
 ### Measurable Outcomes
 
-- **SC-001**: A first-time visitor can say what the project is, what is distinctive and its status, from the home page alone, in under 2 minutes.
+- **SC-001**: A first-time visitor can say what the project is, what is distinctive, the implemented IRC features and where the releases are, from the home page alone, in under 2 minutes.
 - **SC-002**: A first-time operator starts a working server by following only the Administrator Guide, with no step needing outside knowledge, in under 15 minutes.
 - **SC-003**: 100% of configuration keys, commands, IRCv3 capabilities and channel modes the server implements appear in the guides, and 0 documented ones are unknown to the server, as confirmed by the claims check.
 - **SC-004**: 0 broken internal links on the published site, including links into the API reference, enforced on every pull request.

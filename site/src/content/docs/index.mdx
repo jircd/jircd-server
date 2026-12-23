@@ -39,32 +39,38 @@ import { Card, CardGrid } from '@astrojs/starlight/components';
 
 ## What is JIRCD?
 
-JIRCD is a standalone IRC server that speaks classic IRC (RFC 1459/2812) and a defined set of
-[IRCv3](https://ircv3.net/) capability extensions. Its defining goal is modularity with a clear
-boundary: core protocol behaviour is always present and never optional, while individual IRCv3
-capabilities, hostname cloaking and in-band server administration are independently loadable
-extensions. Authentication, accounts and server-to-server federation are deliberately out of scope for
-the first release.
+JIRCD is a standalone IRC server written in Java. Its defining feature is modularity with a clear
+boundary: core protocol behaviour is always present, while individual IRCv3 capabilities, hostname
+cloaking and in-band server administration are independently loadable extensions.
 
 Developers can write their own capability provider against the
 [extension API reference](/api/).
 
-## Project status
+## IRC support
 
-The six mandatory user stories of the initial release plan (connect and chat, capability
-negotiation, extension toggling, channel moderation, in-band administration and user lookup) are
-built and covered by integration tests. The latest release is the pre-release
-[v0.1.0-alpha](https://github.com/jircd/jircd-server/releases/tag/v0.1.0-alpha); `main` is a snapshot.
+JIRCD runs as a single server: it does not link to other servers, and it has no accounts, SASL or
+services such as NickServ. See [commands](/user/commands/), [channel modes](/user/channel-modes/) and
+[capabilities](/user/capabilities/) for details.
 
-It is built with a spec-driven workflow ([GitHub Spec Kit](https://github.com/github/spec-kit)): each
-feature is specified and planned before it is implemented. The specifications live in the
-[`specs/` directory](https://github.com/jircd/jircd-server/tree/main/specs) of the repository.
+| Area | Implemented |
+| --- | --- |
+| Standards | RFC 1459 and RFC 2812 client protocol, IRCv3 capability negotiation (`CAP`, version 302), UTF-8 only (`UTF8ONLY`) |
+| Connection | `PASS`, `NICK`, `USER`, `PING`, `PONG`, `QUIT`, `OPER`, `CAP`; TLS and plaintext listeners |
+| Channels | `JOIN`, `PART`, `TOPIC`, `NAMES`, `LIST`, `INVITE`, `KICK`, `MODE` |
+| Messages | `PRIVMSG`, `NOTICE`, `TAGMSG`, `AWAY`, `WALLOPS` |
+| Users | `WHO`, `WHOIS`, `WHOWAS`, `USERHOST`, `ISON` |
+| Server information | `MOTD`, `LUSERS`, `VERSION`, `STATS`, `TIME`, `ADMIN`, `INFO`, `HELP` |
+| Administration | `KILL`, `REHASH`, and JIRCD's own `SAJOIN`, `SAMODE`, `WHOHOST` and `EXTENSION` |
+| Channel modes | `b`, `e`, `I`, `k`, `l`, `i`, `m`, `n`, `p`, `s`, `t`; `o` and `v` for members |
+| User modes | `i`, `o`, `w` |
+| Capabilities | `message-tags`, `server-time`, `echo-message`, `away-notify`, `batch`, `multi-prefix`, `userhost-in-names`, `cap-notify` |
 
 ## Quick start
 
 Run the container image. Put a `jircd.yaml` in `/srv/jircd` first, starting from the
 [sample configuration](https://github.com/jircd/jircd-server/blob/main/deploy/container/jircd.yaml)
-(see [container installation](/admin/install-container/)):
+(see [container installation](/admin/install-container/); the `jvm` tag follows the `main` branch,
+and each [release](https://github.com/jircd/jircd-server/releases) also has its own `X.Y.Z` tag):
 
 ```bash
 docker pull ghcr.io/jircd/jircd-server:jvm
@@ -90,6 +96,7 @@ for client setup, or [TLS connections](/user/tls/) when the server has a TLS lis
 
 - [Administrator Guide](/admin/configuration/), including [connection limits](/admin/connection-limits/)
 - [Developer Guide](/developer/build-test/), including the [extension API](/developer/capability-provider/)
+- [Releases](https://github.com/jircd/jircd-server/releases)
 - [README on GitHub](https://github.com/jircd/jircd-server#readme)
 - [Contributing](https://github.com/jircd/jircd-server/blob/main/CONTRIBUTING.md)
 - [Extension API reference](/api/)

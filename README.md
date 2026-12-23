@@ -1,27 +1,38 @@
 # JIRCD
 
 [![License: Apache 2.0](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/jircd/jircd-server?include_prereleases&sort=semver)](https://github.com/jircd/jircd-server/releases)
 [![Quality gate status](https://sonarcloud.io/api/project_badges/measure?project=jircd_jircd-server&metric=alert_status)](https://sonarcloud.io/summary/new_code?id=jircd_jircd-server)
 [![Bugs](https://sonarcloud.io/api/project_badges/measure?project=jircd_jircd-server&metric=bugs)](https://sonarcloud.io/summary/new_code?id=jircd_jircd-server)
 [![Code Smells](https://sonarcloud.io/api/project_badges/measure?project=jircd_jircd-server&metric=code_smells)](https://sonarcloud.io/summary/new_code?id=jircd_jircd-server)
 [![Coverage](https://sonarcloud.io/api/project_badges/measure?project=jircd_jircd-server&metric=coverage)](https://sonarcloud.io/summary/new_code?id=jircd_jircd-server)
 [![Duplicated Lines (%)](https://sonarcloud.io/api/project_badges/measure?project=jircd_jircd-server&metric=duplicated_lines_density)](https://sonarcloud.io/summary/new_code?id=jircd_jircd-server)
 
-A modular IRCv3 chat server, written in Java, designed to be extended without touching its core.
+JIRCD is a modular IRCv3 chat server written in Java. It serves standard IRC clients over plaintext
+and TLS connections, and can be extended without changing its core.
 
-JIRCD speaks classic IRC (RFC 1459/2812) and a defined set of IRCv3 capabilities. Core protocol
-behavior is always present; capabilities, hostname cloaking and in-band administration are
-independently loadable extensions. Authentication, accounts and server-to-server federation are
-outside the initial release scope.
+Core protocol behavior is always present. Capabilities, hostname cloaking and in-band administration
+are extensions that can be switched on or off without a restart. See [jircd.org](https://jircd.org/)
+for an overview and guides.
 
-The initial release's six mandatory user stories are implemented and covered by integration tests.
-The latest release is the pre-release [v0.1.0-alpha](https://github.com/jircd/jircd-server/releases/tag/v0.1.0-alpha);
-`main` is a snapshot. See the [project site](https://jircd.org/) for an overview and current guides.
+## IRC support
+
+- RFC 1459 and RFC 2812 client protocol, with IRCv3 capability negotiation (`CAP` 302); UTF-8 only.
+- Channels, private and channel messages, away status, user lookup and server information commands.
+- Channel modes `b e I k l i m n p s t`, member modes `o v` and user modes `i o w`.
+- IRCv3 capabilities: `message-tags`, `server-time`, `echo-message`, `away-notify`, `batch`,
+  `multi-prefix`, `userhost-in-names` and `cap-notify`.
+- A single server: it does not link to other servers, and it has no accounts, SASL or services such
+  as NickServ.
+
+See [the full table of commands and features](https://jircd.org/#irc-support).
 
 ## Quick start: container
 
 Images are published to GitHub Container Registry as `ghcr.io/jircd/jircd-server`. The `jvm` image
-supports `linux/amd64` and `linux/arm64`; `latest` points to the JVM image. Start with the
+supports `linux/amd64` and `linux/arm64`; `latest` points to the JVM image. Both follow the `main`
+branch; to stay on one version, use its number without the `v` as the tag (`X.Y.Z`), from the
+[releases page](https://github.com/jircd/jircd-server/releases). Start with the
 [sample configuration](https://github.com/jircd/jircd-server/blob/main/deploy/container/jircd.yaml)
 and put it, certificates and keys in `/srv/jircd`:
 
@@ -91,7 +102,7 @@ See [Connect to jircd](https://jircd.org/user/connecting/) and [TLS connections]
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the spec-driven workflow and [Code of Conduct](CODE_OF_CONDUCT.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md) for how to contribute, and the [Code of Conduct](CODE_OF_CONDUCT.md).
 Report security issues privately using the instructions in [SECURITY.md](SECURITY.md).
 
 ## License
