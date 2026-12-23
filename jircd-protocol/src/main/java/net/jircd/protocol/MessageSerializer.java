@@ -16,6 +16,7 @@
 package net.jircd.protocol;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -73,9 +74,28 @@ public final class MessageSerializer {
      * @return the reason, or its longest fitting run of complete code points
      */
     public static String fitTrailing(String reason, String prefix, Command command, String raw) {
+        return fitTrailing(reason, prefix, command, raw, List.of());
+    }
+
+    /**
+     * As {@link #fitTrailing(String, String, Command, String)}, for a command with parameters
+     * before the trailing one, such as the channel of {@code TOPIC}. Those parameters are never
+     * shortened.
+     *
+     * @param reason the trailing parameter to fit; returned unchanged if it already fits
+     * @param prefix the message prefix without the leading colon, or {@code null} for none
+     * @param command the command the reason will be sent with
+     * @param raw the command name as written on the wire
+     * @param leading the parameters sent before the trailing one
+     * @return the reason, or its longest fitting run of complete code points
+     */
+    public static String fitTrailing(
+            String reason, String prefix, Command command, String raw, List<String> leading) {
+        List<String> placeholder = new ArrayList<>(leading);
+        placeholder.add(" ");
         int budget =
                 MAX_COMMAND_BYTES
-                        - commandBytes(new Message(Map.of(), prefix, command, raw, List.of(" ")))
+                        - commandBytes(new Message(Map.of(), prefix, command, raw, placeholder))
                         + 1; // the placeholder's own byte
         StringBuilder fitted = new StringBuilder();
         int bytes = 0;

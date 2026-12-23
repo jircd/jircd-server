@@ -30,6 +30,7 @@ import net.jircd.core.session.PresentedIdentity;
 import net.jircd.core.session.Recipients;
 import net.jircd.protocol.Command;
 import net.jircd.protocol.Message;
+import net.jircd.protocol.MessageSerializer;
 import net.jircd.protocol.NumericReply;
 
 /**
@@ -143,17 +144,23 @@ public final class TopicCommandHandler implements CommandHandler {
             return;
         }
 
-        channel.setTopic(
-                newTopic,
-                PresentedIdentity.presentedForm(session, extensionRegistry),
-                clock.instant().getEpochSecond());
+        String identity = PresentedIdentity.presentedForm(session, extensionRegistry);
+        channel.setTopic(newTopic, identity, clock.instant().getEpochSecond());
+        // Only the announcement is cut to the line limit; the stored topic stays whole.
+        String announced =
+                MessageSerializer.fitTrailing(
+                        newTopic, identity, Command.TOPIC, "TOPIC", List.of(channel.name()));
+        if (announced.isEmpty() && !newTopic.isEmpty()) {
+            // An empty topic reads as "cleared". Send it uncut so the size guard drops and logs it.
+            announced = newTopic;
+        }
         Message topicNotification =
                 new Message(
                         Map.of(),
-                        serverName.get(),
+                        identity,
                         Command.TOPIC,
                         "TOPIC",
-                        List.of(channel.name(), newTopic));
+                        List.of(channel.name(), announced));
         Recipients.deliver(channel.members(), topicNotification);
     }
 }

@@ -22,6 +22,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +30,7 @@ import net.jircd.core.extension.ExtensionRegistry;
 import net.jircd.core.session.ChannelRegistry;
 import net.jircd.core.session.ClientSession;
 import net.jircd.core.session.OutboundSizeGuard;
+import net.jircd.core.session.PresentedIdentity;
 import net.jircd.core.session.Recipients;
 import net.jircd.core.session.SessionWriter;
 import net.jircd.core.session.TagRenderer;
@@ -172,6 +174,42 @@ class GrandfatheredReplyTest {
                                             text -> assertThat(channel.topic()).startsWith(text)));
             warnings.assertReply("333");
         }
+    }
+
+    @Test
+    void topicWithNoRoomForTextIsDroppedRatherThanAnnouncedAsCleared() throws Exception {
+        ClientSession owner = session("n".repeat(240));
+        ClientSession observer = session("observer");
+        String identity = PresentedIdentity.presentedForm(owner, extensions);
+        String name = "#" + "c".repeat(topicRoom(identity, "#") - 1);
+        // One byte is left for the text: too little for any four-byte code point.
+        assertThat(topicRoom(identity, name)).isEqualTo(1);
+        var channel = channels.join(name, owner, ignored -> true).orElseThrow().channel();
+        channels.join(name, observer, ignored -> true).orElseThrow();
+        var handler = new TopicCommandHandler(channels, extensions, () -> SERVER, () -> 390);
+        String topic = "😀".repeat(20);
+        ByteArrayOutputStream observed = new ByteArrayOutputStream();
+        try (Warnings warnings = new Warnings()) {
+            try (SessionWriter writer = new SessionWriter(observer, observed, TagRenderer.NONE)) {
+                observer.attachWriter(writer);
+                HandlerHarness.run(handler, owner, "TOPIC " + name + " :" + topic);
+            }
+            assertThat(channel.topic()).isEqualTo(topic);
+            assertThat(observed.toString(StandardCharsets.UTF_8)).isEmpty();
+            warnings.assertReply("TOPIC");
+        }
+        try (SessionWriter writer = new SessionWriter(observer, observed, TagRenderer.NONE)) {
+            observer.attachWriter(writer);
+            HandlerHarness.run(handler, owner, "TOPIC " + name + " :");
+        }
+        assertThat(observed.toString(StandardCharsets.UTF_8))
+                .isEqualTo(":" + identity + " TOPIC " + name + " :\r\n");
+    }
+
+    private static int topicRoom(String identity, String channel) {
+        return MessageSerializer.fitTrailing(
+                        "x".repeat(600), identity, Command.TOPIC, "TOPIC", List.of(channel))
+                .length();
     }
 
     @Test
