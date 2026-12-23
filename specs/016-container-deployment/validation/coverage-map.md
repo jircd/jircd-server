@@ -16,11 +16,11 @@ Tests marked *(container)* run with `containerTest` against a built image. All o
 | FR-008 HUP reload, rejected reload kept | `ContainerSignalTest` *(container)* |
 | FR-009 graceful shutdown, exit 0 within 10 s | `GracefulShutdownTest` (incl. shutdown before start), `ShutdownSignalHandlerTest` (signal before the server exists exits 0); `ContainerSignalTest.stopWith100Clients…`, `…interruptBehavesLikeTerm` *(container)*. A TERM before the JVM reaches `main` gets the JVM default (143): no handler can exist yet |
 | FR-010 startup errors name the problem | `LoggingConfigurationLoaderTest` (file errors), `ConfigurationFileErrorTest`; `ContainerFailureTest` *(container)* |
-| FR-011 heap sized from container limit | Dockerfile `-XX:MaxRAMPercentage=75`; quickstart walkthrough |
+| FR-011 heap sized from container limit | Dockerfile `-XX:MaxRAMPercentage=75`; `validation/walkthrough.md`, "Measured separately" |
 | FR-012–FR-016 native variant | US3 (not in MVP) |
 | FR-017–FR-021 build, CI, publishing | US4 (not in MVP); FR-017 local build covered by quickstart §1 |
 | FR-022 README | Polish T047 (not in MVP) |
-| SC-001 under 5 minutes from the README | Polish T049 walkthrough |
+| SC-001 under 5 minutes from the README | `validation/walkthrough.md`, "Measured separately" |
 | SC-002 Stories 1–2 pass for both variants in CI | `containerTest` (JVM in MVP; native in US3, CI in US4) |
 | SC-003 stop with 100 clients under 10 s, all get `ERROR` | `ContainerSignalTest.stopWith100Clients…` *(container)*; `GracefulShutdownTest` |
 | SC-004–SC-006 native performance, start-up, memory | US3 `ContainerDeliveryLoadTest` (not in MVP) |
