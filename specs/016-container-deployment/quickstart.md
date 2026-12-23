@@ -53,6 +53,16 @@ chmod 600 deploy/container/jircd.yaml && docker run --rm -v "$PWD/deploy/contain
 # -> "Refusing to start: Configuration file not readable by this user: /etc/jircd/jircd.yaml" (uid 65532)
 ```
 
+Docker Desktop for macOS ignores host permissions on bind mounts, so there the server starts despite the `chmod 600`. Use a volume holding a root-owned file instead:
+
+```bash
+docker volume create jircd-unreadable
+docker run --rm -v jircd-unreadable:/v -v "$PWD/deploy/container/jircd.yaml:/jircd.yaml:ro" alpine:3 \
+  sh -c 'cp /jircd.yaml /v/ && chown root:root /v/jircd.yaml && chmod 600 /v/jircd.yaml'
+docker run --rm -v jircd-unreadable:/etc/jircd:ro jircd:jvm
+docker volume rm jircd-unreadable
+```
+
 ## 5. Regenerate native-image metadata (maintainers)
 
 Do this after changing SnakeYAML, password4j, logback or resources:
