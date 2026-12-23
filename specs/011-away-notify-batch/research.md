@@ -20,6 +20,10 @@ also has no `CapabilityExtension` of its own — it's just unconditional there, 
 handler that owns the triggering state change avoids inventing a third hook used by exactly one
 capability.
 
+**Note (2026-12-23)**: this decision no longer covers the whole fan-out. The `away-notify` module
+now sends the notice from the committed `AWAY_CHANGED` event (014-capability-plugin-spi), and also
+from `JOINED` when the joining user is away (FR-013, #198).
+
 **Deduplication note**: `NickCommandHandler.broadcastNickChange` iterates every channel and
 every member without deduplication — a recipient sharing two channels with the sender receives
 the `NICK` line twice. That was never required to dedupe by its own spec. `away-notify`'s

@@ -69,7 +69,7 @@ public final class CommittedEvents {
             String before,
             String after,
             Supplier<? extends Collection<ClientSession>> audience) {
-        publish(kind, subject, () -> "", before, after, audience);
+        publish(kind, subject, () -> "", before, after, audience, "");
     }
 
     private void publish(
@@ -78,7 +78,8 @@ public final class CommittedEvents {
             Supplier<String> actor,
             String before,
             String after,
-            Supplier<? extends Collection<ClientSession>> audience) {
+            Supplier<? extends Collection<ClientSession>> audience,
+            String awayReason) {
         RuntimeSnapshot snapshot = extensionRegistry.capabilitySnapshot();
         if (!listened(snapshot, kind)) return;
         try {
@@ -90,7 +91,8 @@ public final class CommittedEvents {
                             before,
                             after,
                             new Audience(() -> List.copyOf(audience.get())),
-                            actor.get());
+                            actor.get(),
+                            awayReason);
             for (EventIntent intent : extensionRegistry.hookDispatcher().event(snapshot, event)) {
                 Recipients.deliver(intent.recipients(), intent.message());
             }
@@ -131,12 +133,15 @@ public final class CommittedEvents {
             String presentedForm,
             String channel,
             Collection<ClientSession> recipients) {
+        String awayReason = session.awayReason();
         publish(
                 EventKind.JOINED,
                 () -> presentedForm,
+                () -> "",
                 "",
                 channel,
-                () -> recipients.stream().filter(member -> member != session).toList());
+                () -> recipients.stream().filter(member -> member != session).toList(),
+                awayReason == null ? "" : awayReason);
     }
 
     /** {@code session} left {@code channel}; {@code recipients} were captured before it left. */
@@ -175,7 +180,8 @@ public final class CommittedEvents {
                 () -> kickerPresentedForm,
                 channel,
                 reason,
-                () -> recipients.stream().filter(member -> member != kicked).toList());
+                () -> recipients.stream().filter(member -> member != kicked).toList(),
+                "");
     }
 
     /** {@code session} disconnected; {@code neighbors} were captured as its memberships went. */

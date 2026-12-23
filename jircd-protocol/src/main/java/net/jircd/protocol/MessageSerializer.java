@@ -61,6 +61,36 @@ public final class MessageSerializer {
         return utf8Bytes(serializeCommand(message)) + 2;
     }
 
+    /**
+     * Cuts {@code reason} on a code-point boundary so the command section {@code [:prefix ]COMMAND
+     * :<reason>} fits 512 bytes including CRLF. Counted with the trailing-parameter colon (the
+     * serializer adds just one, also for a reason that itself starts with a colon).
+     *
+     * @param reason the trailing parameter to fit; returned unchanged if it already fits
+     * @param prefix the message prefix without the leading colon, or {@code null} for none
+     * @param command the command the reason will be sent with
+     * @param raw the command name as written on the wire
+     * @return the reason, or its longest fitting run of complete code points
+     */
+    public static String fitTrailing(String reason, String prefix, Command command, String raw) {
+        int budget =
+                MAX_COMMAND_BYTES
+                        - commandBytes(new Message(Map.of(), prefix, command, raw, List.of(" ")))
+                        + 1; // the placeholder's own byte
+        StringBuilder fitted = new StringBuilder();
+        int bytes = 0;
+        for (int cp : reason.codePoints().toArray()) {
+            String ch = Character.toString(cp);
+            int size = utf8Bytes(ch);
+            if (bytes + size > budget) {
+                break;
+            }
+            fitted.append(ch);
+            bytes += size;
+        }
+        return fitted.toString();
+    }
+
     private static String serializeCommand(Message message) {
         StringBuilder line = new StringBuilder();
         if (message.prefix() != null) {

@@ -34,6 +34,7 @@ import net.jircd.core.extension.capability.CommittedEvent;
 import net.jircd.core.extension.capability.EventIntent;
 import net.jircd.core.extension.capability.EventKind;
 import net.jircd.core.extension.capability.HookKind;
+import net.jircd.core.extension.capability.HookRegistration;
 import net.jircd.core.session.ChannelRegistry;
 import net.jircd.core.session.ClientSession;
 import net.jircd.core.session.NicknameRegistry;
@@ -85,14 +86,15 @@ class AwayNotifyExtensionTest {
     }
 
     @Test
-    void registersOnlyAnAwayChangedEventHook() {
+    void registersAwayChangedAndJoinedEventHooks() {
         CapabilityRegistrar registrar = new CapabilityRegistrar("away-notify", "away-notify");
         new AwayNotifyExtension().register(registrar);
         CapabilityDescriptor descriptor = registrar.build();
-        assertThat(descriptor.registrations()).hasSize(1);
-        assertThat(descriptor.registrations().getFirst().kind()).isEqualTo(HookKind.EVENT);
-        assertThat(descriptor.registrations().getFirst().eventKind())
-                .isEqualTo(EventKind.AWAY_CHANGED);
+        assertThat(descriptor.registrations())
+                .allSatisfy(
+                        registration -> assertThat(registration.kind()).isEqualTo(HookKind.EVENT))
+                .extracting(HookRegistration::eventKind)
+                .containsExactly(EventKind.AWAY_CHANGED, EventKind.JOINED);
     }
 
     @Test
@@ -114,6 +116,32 @@ class AwayNotifyExtensionTest {
         assertThat(set.getFirst().message().prefix()).isEqualTo("a!i@h");
         assertThat(set.getFirst().message().params()).containsExactly("lunch");
         assertThat(cleared.getFirst().message().params()).isEmpty();
+    }
+
+    @Test
+    void anAwayUserJoiningSendsOneNoticeToThePeers() {
+        enable();
+        ClientSession alice = user("alice", true);
+        ClientSession bob = user("bob", true);
+        ClientSession carol = user("carol", false);
+        alice.setAwayReason("lunch");
+
+        extensions.committedEvents().joined(alice, "a!i@h", "#a", List.of(alice, bob, carol));
+
+        assertThat(received(bob)).isEqualTo(":a!i@h AWAY lunch\r\n");
+        assertThat(received(alice)).isEmpty();
+        assertThat(received(carol)).isEmpty();
+    }
+
+    @Test
+    void aUserWhoIsNotAwayJoiningSendsNothing() {
+        enable();
+        ClientSession alice = user("alice", true);
+        ClientSession bob = user("bob", true);
+
+        extensions.committedEvents().joined(alice, "a!i@h", "#a", List.of(alice, bob));
+
+        assertThat(received(bob)).isEmpty();
     }
 
     @Test

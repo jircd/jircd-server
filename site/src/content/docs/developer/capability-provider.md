@@ -12,7 +12,7 @@ A capability module implements [`CapabilityExtension`](/api/net/jircd/core/exten
 | `onOutboundTags(keys, maxBytes, hook)` | Supplies owned server tags to recipients that negotiated the capability, within the declared escaped-byte bound. | `server-time` (`time`), `message-tags` (`msgid`) |
 | `onInboundTags` | Selects client-only (`+`) tags to forward and provides provider-scoped request context. | `message-tags` |
 | `onRecipients` | Adds a `SENDER_COPY` role to permitted `PRIVMSG`, `NOTICE`, or `TAGMSG` delivery; core merges roles to avoid duplicate delivery. | `echo-message` |
-| `onEvent(kind, hook)` | Handles committed `AWAY_CHANGED`, `JOINED`, `PARTED`, `KICKED`, `QUIT`, or `NICK_CHANGED` events for peers in the event audience. | `away-notify` |
+| `onEvent(kind, hook)` | Handles committed `AWAY_CHANGED`, `JOINED`, `PARTED`, `KICKED`, `QUIT`, or `NICK_CHANGED` events for peers in the event audience. `JOINED` also carries the joining user's away reason (`awayReason`), empty when not away. | `away-notify` |
 | `onMemberStatus`, `onNamesIdentity`, `onReplyField` | Adds bounded decorations to declared reply slots, such as NAMES status or identity fields. | `multi-prefix`, `userhost-in-names` |
 | `onOutputGroup(prerequisites, hook)` | Frames a finite group; the complete group is queued together or sent plain if negotiation requirements are absent. | `batch` |
 | `command` | Registers a provider-owned command in the published snapshot. It cannot replace a core or server-extension command. | `message-tags` (`TAGMSG`) |

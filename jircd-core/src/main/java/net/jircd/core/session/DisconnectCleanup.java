@@ -198,32 +198,7 @@ public final class DisconnectCleanup {
      * command including CRLF. Counted with the trailing-parameter colon, so it fits either way.
      */
     static String fitErrorReason(String reason) {
-        return fitTrailing(reason, null, Command.ERROR, "ERROR");
-    }
-
-    /**
-     * Cuts {@code reason} on a code-point boundary so the command section {@code [:prefix ]COMMAND
-     * :<reason>} fits 512 bytes including CRLF. Counted with the trailing-parameter colon (the
-     * serializer adds just one, also for a reason that itself starts with a colon).
-     */
-    private static String fitTrailing(String reason, String prefix, Command command, String raw) {
-        int budget =
-                MessageSerializer.MAX_COMMAND_BYTES
-                        - MessageSerializer.commandBytes(
-                                new Message(Map.of(), prefix, command, raw, List.of(" ")))
-                        + 1; // the placeholder's own byte
-        StringBuilder fitted = new StringBuilder();
-        int bytes = 0;
-        for (int cp : reason.codePoints().toArray()) {
-            String ch = Character.toString(cp);
-            int size = MessageSerializer.utf8Bytes(ch);
-            if (bytes + size > budget) {
-                break;
-            }
-            fitted.append(ch);
-            bytes += size;
-        }
-        return fitted.toString();
+        return MessageSerializer.fitTrailing(reason, null, Command.ERROR, "ERROR");
     }
 
     /**
@@ -245,7 +220,7 @@ public final class DisconnectCleanup {
             String prefix = PresentedIdentity.presentedForm(session, extensionRegistry);
             // The reason is cut so the broadcast line, with the quitter's prefix, fits one wire
             // line: an over-long line would fail serialization on every peer's writer.
-            String quitReason = fitTrailing(reason, prefix, Command.QUIT, "QUIT");
+            String quitReason = MessageSerializer.fitTrailing(reason, prefix, Command.QUIT, "QUIT");
             Message quit = new Message(Map.of(), prefix, Command.QUIT, "QUIT", List.of(quitReason));
             Recipients.deliver(neighbors, quit);
             extensionRegistry.committedEvents().quit(session, prefix, quitReason, neighbors);

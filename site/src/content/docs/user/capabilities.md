@@ -14,7 +14,7 @@ jircd has core negotiation support, including `cap-notify`. The following bundle
 | `message-tags` | Message tags on supported messages; also provides the `TAGMSG` command. |
 | `server-time` | Server timestamp tags on supported messages. |
 | `echo-message` | An echo of messages you send. |
-| `away-notify` | Notifications when another user changes away status. |
+| `away-notify` | Notifications when another user changes away status, or joins one of your channels while away. |
 | `batch` | Batch framing for supported grouped replies and events. |
 | `multi-prefix` | All applicable membership prefixes in names and membership replies. |
 | `userhost-in-names` | User and host information alongside names in `NAMES` replies. |

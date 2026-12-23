@@ -228,6 +228,23 @@ class CommittedEventTest {
     }
 
     @Test
+    void aJoinCarriesTheAwayReasonOfTheJoiningSession() throws Exception {
+        ClientSession alice = user("alice");
+        ClientSession bob = user("bob");
+        run(away, bob, "AWAY :lunch");
+
+        run(join, alice, "JOIN #c");
+        run(join, bob, "JOIN #c");
+
+        assertThat(events(EventKind.JOINED))
+                .extracting(CommittedEvent::awayReason)
+                .containsExactly("", "lunch");
+        assertThat(events(EventKind.AWAY_CHANGED))
+                .extracting(CommittedEvent::awayReason)
+                .containsExactly("");
+    }
+
+    @Test
     void aRejectedJoinPublishesNothing() throws Exception {
         ClientSession alice = user("alice");
         ClientSession bob = user("bob");
