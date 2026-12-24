@@ -74,7 +74,8 @@ public final class DisconnectCleanup {
     /**
      * Test-only seam: {@code afterClaim} runs once the call has claimed CLOSING, before any channel
      * membership is removed. Not a production extension point; a hook that throws leaves CLOSING
-     * claimed with the memberships in place, and the guard prevents a retry.
+     * claimed with the memberships in place (the nickname is still released and the writer closed),
+     * and the guard prevents a retry.
      */
     DisconnectCleanup(
             NicknameRegistry nicknameRegistry,
@@ -207,6 +208,22 @@ public final class DisconnectCleanup {
      * between the claim and the final lines it queued.
      */
     public void cleanupClaimed(ClientSession session, String reason) {
+        try {
+            depart(session, reason);
+        } finally {
+            // CLOSING is claimed, so no other trigger retries: whatever failed above (an extension,
+            // a delivery), the nickname is freed and the writer closed before it propagates.
+            try {
+                releaseNickname(session);
+            } finally {
+                closeWriter(session);
+            }
+        }
+        LOG.debug("Cleaned up connection {} ({})", session.connectionId(), reason);
+    }
+
+    /** Leaves every channel, tells the neighbors and records the WHOWAS entry. */
+    private void depart(ClientSession session, String reason) {
         afterClaim.run();
         ConnectionMonitorLog.disconnected(
                 session.connectionId(),
@@ -241,13 +258,15 @@ public final class DisconnectCleanup {
                             session.realname(),
                             java.time.Instant.now()));
         }
+    }
 
+    private void releaseNickname(ClientSession session) {
         if (session.nickname() != null) {
             nicknameRegistry.release(session.nickname(), session);
         }
+    }
 
-        // The CLOSING transition already happened at the top of this method (the idempotency guard)
-        // — nothing left to do here but close the writer.
+    private static void closeWriter(ClientSession session) {
         // This session's own writer — this is exactly where it gets closed; PMD's
         // CloseResource heuristic doesn't credit a conditional close() here.
         @SuppressWarnings("PMD.CloseResource")
@@ -255,6 +274,5 @@ public final class DisconnectCleanup {
         if (writer != null) {
             writer.close();
         }
-        LOG.debug("Cleaned up connection {} ({})", session.connectionId(), reason);
     }
 }

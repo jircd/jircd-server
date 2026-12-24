@@ -16,6 +16,7 @@
 package net.jircd.core.session;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
@@ -24,6 +25,9 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import net.jircd.core.extension.ExtensionRegistry;
+import net.jircd.core.extension.HostnameDisplayExtension;
+import net.jircd.core.extension.ServerContext;
+import net.jircd.core.extension.ServerExtension;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -181,6 +185,64 @@ class DisconnectCleanupTest {
         assertThat(out.toString(StandardCharsets.UTF_8))
                 .isEqualTo(":erin!erin@host.example QUIT leaving\r\n");
         assertThat(quitter.channelMemberships()).isEmpty();
+    }
+
+    @Test
+    void aFailingHostnameDisplayStillReleasesTheNicknameAndClosesTheWriter() {
+        NicknameRegistry nicknames = new NicknameRegistry();
+        ChannelRegistry channels = new ChannelRegistry();
+        ExtensionRegistry extensions = new ExtensionRegistry();
+        extensions.register(new FailingHostname());
+        extensions.enable("failing-hostname");
+        DisconnectCleanup cleanup =
+                new DisconnectCleanup(
+                        nicknames, channels, new WhowasHistory(() -> 100), extensions);
+        ClientSession session = registeredSession();
+        nicknames.claim("erin", session);
+        channels.join("#one", session, ignored -> true);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (SessionWriter writer = new SessionWriter(session, out, TagRenderer.NONE)) {
+            session.attachWriter(writer);
+
+            assertThatThrownBy(() -> cleanup.cleanup(session, "reason"))
+                    .isInstanceOf(IllegalStateException.class)
+                    .hasMessage("display failed");
+
+            // Dropped by a closed writer; an open one would write it while closing below.
+            writer.enqueueRaw(
+                    net.jircd.protocol.Message.of(net.jircd.protocol.Command.PING, "late"));
+        }
+        assertThat(out.toString(StandardCharsets.UTF_8)).isEmpty();
+        assertThat(nicknames.lookup("erin")).isEmpty();
+        assertThat(session.channelMemberships()).isEmpty();
+    }
+
+    private static final class FailingHostname
+            implements ServerExtension, HostnameDisplayExtension {
+        @Override
+        public String id() {
+            return "failing-hostname";
+        }
+
+        @Override
+        public String extensionPoint() {
+            return "hostname-display";
+        }
+
+        @Override
+        public void start(ServerContext context) {
+            // Stateless test extension: nothing to set up.
+        }
+
+        @Override
+        public void stop() {
+            // Stateless test extension: nothing to release.
+        }
+
+        @Override
+        public String display(String hostname) {
+            throw new IllegalStateException("display failed");
+        }
     }
 
     private static void await(CountDownLatch latch) {
