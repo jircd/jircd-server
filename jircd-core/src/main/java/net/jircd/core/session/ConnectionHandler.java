@@ -848,8 +848,10 @@ public final class ConnectionHandler {
         // Callbacks first: once attached, a publication can queue to this writer, and an overflow
         // or write failure must already reach the connection's cleanup rather than the no-op
         // defaults.
-        try (Ending _ = () -> awaitTeardown(socket, liveness.get(), writer, overflowCleanup);
-                Ending _ = () -> disconnectCleanup.cleanup(session, INTERNAL_ERROR)) {
+        try (var _ =
+                        Ending.of(() ->
+                                awaitTeardown(socket, liveness.get(), writer, overflowCleanup));
+                var _ = Ending.of(() -> disconnectCleanup.cleanup(session, INTERNAL_ERROR))) {
             writer.setOnSendqOverflow(() ->
                     startOverflowCleanup(session, writer, socket, connectionId, overflowCleanup));
             writer.setOnWriteFailure(() -> disconnectCleanup.cleanup(session, "Excess Flood"));
@@ -900,6 +902,11 @@ public final class ConnectionHandler {
     private interface Ending extends AutoCloseable {
         @Override
         void close();
+
+        /** Names a lambda step so that {@code var} can declare it as a resource. */
+        static Ending of(Ending step) {
+            return step;
+        }
     }
 
     private static void logFailure(ClientSession session, Throwable failure) {
@@ -1018,11 +1025,11 @@ public final class ConnectionHandler {
         // and the socket is closed in every case so the read loop ends. A failure in either never
         // replaces the loop's.
         AtomicBoolean completed = new AtomicBoolean();
-        try (Ending _ = () -> drainAndClose(session, socket);
-                Ending _ =
-                        () -> {
+        try (var _ = Ending.of(() -> drainAndClose(session, socket));
+                var _ =
+                        Ending.of(() -> {
                             if (!completed.get()) livenessMonitor.abandon(INTERNAL_ERROR);
-                        }) {
+                        })) {
             while (!session.lifecycle().isClosing()) {
                 try {
                     Thread.sleep(livenessMonitor.nextCheckDelay(LIVENESS_CHECK_TICK));

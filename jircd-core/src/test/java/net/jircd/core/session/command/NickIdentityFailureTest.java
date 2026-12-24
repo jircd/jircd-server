@@ -26,6 +26,7 @@ import net.jircd.core.session.ClientSession;
 import net.jircd.core.session.NicknameRegistry;
 import net.jircd.core.session.RateLimitBucket;
 import net.jircd.core.session.UserStatistics;
+import net.jircd.protocol.MalformedMessageException;
 import net.jircd.protocol.MessageParser;
 import org.junit.jupiter.api.Test;
 
@@ -33,7 +34,8 @@ import org.junit.jupiter.api.Test;
 class NickIdentityFailureTest {
 
     @Test
-    void failedIdentitySampleClaimsNothingAndKeepsTheOldNickname() {
+    void failedIdentitySampleClaimsNothingAndKeepsTheOldNickname()
+            throws MalformedMessageException {
         NicknameRegistry nicknames = new NicknameRegistry();
         ExtensionRegistry extensions = new ExtensionRegistry();
         extensions.register(new FailingHostname());
@@ -56,7 +58,8 @@ class NickIdentityFailureTest {
         session.setIdent("user");
         session.lifecycle().completeRegistration();
 
-        assertThatThrownBy(() -> handler.handle(session, MessageParser.parse("NICK wanted")))
+        var nick = MessageParser.parse("NICK wanted");
+        assertThatThrownBy(() -> handler.handle(session, nick))
                 .isInstanceOf(IllegalStateException.class);
 
         assertThat(session.nickname()).isEqualTo("old");
