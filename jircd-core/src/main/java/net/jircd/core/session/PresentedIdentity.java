@@ -156,7 +156,7 @@ public final class PresentedIdentity {
     }
 
     private static void warnOverlong(Extension extension) {
-        if (due(LAST_WARNED_OVERLONG)) {
+        if (LOG.isWarnEnabled() && due(LAST_WARNED_OVERLONG)) {
             LOG.warn(
                     "Extension {} presented a hostname over {} bytes; truncating it",
                     nameOf(extension),
@@ -165,7 +165,7 @@ public final class PresentedIdentity {
     }
 
     private static void warnFailed(Extension extension, String failure) {
-        if (due(LAST_WARNED_FAILED)) {
+        if (LOG.isWarnEnabled() && due(LAST_WARNED_FAILED)) {
             LOG.warn(
                     "Extension {} failed to present a hostname ({}); showing {}",
                     nameOf(extension),
@@ -178,7 +178,7 @@ public final class PresentedIdentity {
     private static String nameOf(Extension extension) {
         try {
             return extension.id();
-        } catch (RuntimeException | LinkageError e) {
+        } catch (RuntimeException | LinkageError _) {
             return extension.getClass().getName();
         }
     }
