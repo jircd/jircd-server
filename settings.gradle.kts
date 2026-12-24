@@ -19,6 +19,7 @@ include(
     "jircd-capabilities:userhost-in-names",
     "jircd-server-extensions",
     "jircd-server-extensions:cloak",
+    "jircd-server-extensions:strip-formatting",
     "jircd-server-extensions:admin",
     "jircd-server",
     "jircd-integration-tests",

@@ -11,15 +11,16 @@
 JIRCD is a modular IRCv3 chat server written in Java. It serves standard IRC clients over plaintext
 and TLS connections, and can be extended without changing its core.
 
-Core protocol behavior is always present. Capabilities, hostname cloaking and in-band administration
-are extensions that can be switched on or off without a restart. See [jircd.org](https://jircd.org/)
+Core protocol behavior is always present. Capabilities, hostname cloaking, formatting stripping and
+in-band administration are extensions that can be switched on or off without a restart. See [jircd.org](https://jircd.org/)
 for an overview and guides.
 
 ## IRC support
 
 - RFC 1459 and RFC 2812 client protocol, with IRCv3 capability negotiation (`CAP` 302); UTF-8 only.
 - Channels, private and channel messages, away status, user lookup and server information commands.
-- Channel modes `b e I k l i m n p s t`, member modes `o v` and user modes `i o w`.
+- Channel modes `b e I k l i m n p s t`, member modes `o v` and user modes `i o w`. The optional
+  `strip-formatting` extension adds `c`, which removes formatting codes from channel messages.
 - IRCv3 capabilities: `message-tags`, `server-time`, `echo-message`, `away-notify`, `batch`,
   `multi-prefix`, `userhost-in-names` and `cap-notify`.
 - A single server: it does not link to other servers, and it has no accounts, SASL or services such

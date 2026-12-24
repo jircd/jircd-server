@@ -70,6 +70,18 @@ public record SupportedFeatures(
                 prefix);
     }
 
+    /** The same snapshot advertising {@code recognizedChannelModes} in {@code CHANMODES}. */
+    public SupportedFeatures withChanModes(
+            java.util.Collection<ChannelMode> recognizedChannelModes) {
+        return new SupportedFeatures(
+                nicknameMaxLength,
+                channelNameMaxLength,
+                topicMaxLength,
+                maxModesPerCommand,
+                formatChanModes(recognizedChannelModes),
+                prefix);
+    }
+
     private static String formatChanModes(java.util.Collection<ChannelMode> modes) {
         String list = letters(modes, ChannelMode.Kind.LIST);
         // 006-complete-core-protocol FR-004/FR-001 — channel-key (k) and user-limit (l) fill these

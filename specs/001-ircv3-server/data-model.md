@@ -368,11 +368,10 @@ enforced at channel-creation time, not left to callers).
   the two core flags, an extension-contributed flag is only recognized
   while its owning extension is `ENABLED`; a channel's `activeModes` MUST
   NOT contain a flag whose defining extension is currently disabled.
-  Exactly what happens to a channel that already had such a flag set at
-  the moment its extension is disabled is unresolved in this release,
-  since no extension contributes a mode yet — to be settled when the
-  first one (e.g., a future account module's registered-channel flag)
-  actually exists.
+  A channel that already had such a flag set when its extension is
+  disabled keeps it stored, without effect and not shown, until the
+  extension is enabled again. The first such flag is `+c`
+  (018-strip-formatting-mode).
 
 **Lifecycle**: created on first JOIN → members join/part → removed when
 membership reaches zero (no persistence across recreation, per above).
@@ -571,10 +570,10 @@ This is a different relationship to its source state than
 `UserIdentity.presentedForm` has to *its* — `presentedForm` genuinely
 varies per session (a session's own nickname, its own cloak-affected
 hostname) and is deliberately never cached; `SupportedFeatures` varies
-only with server-wide extension state that changes far less often than
-new sessions register, so caching it (recomputed on that state's own
-transitions, not on every read) is the correct shape, not merely a
-convenient one.
+only with server-wide state. The configured lengths and `PREFIX` are
+cached (the lengths are replaced on configuration load/reload), while
+`CHANMODES` is derived from the recognized channel modes each time the
+value is read (018-strip-formatting-mode), so it can't go stale.
 
 | Token | Derived from |
 |---|---|
@@ -584,15 +583,15 @@ convenient one.
 | `CHANNELLEN` | `ServerConfiguration.channelNameMaxLength` (FR-056; default `50`), same recomputation trigger as `NICKLEN` |
 | `TOPICLEN` | `ServerConfiguration.topicMaxLength` (FR-056; default `390`), same recomputation trigger as `NICKLEN` — newly introduced alongside `NICKLEN`/`CHANNELLEN` (research.md "Configurable protocol length limits"); no equivalent existed before FR-056 |
 | `MODES` | `ServerConfiguration.maxModesPerCommand` (FR-064; default `6`), recomputed whenever `ServerConfiguration` is (re)loaded — the same trigger `NICKLEN`/`CHANNELLEN`/`TOPICLEN` already use — not a fixed constant |
-| `CHANMODES` | Recomputed from the `ChannelMode` catalog whenever `ExtensionRegistry`'s state changes (FR-011/FR-012 — an `EXTENSION` command or config reload enabling/disabling a mode-contributing extension), not on every registration: every currently-recognized (core plus enabled-extension) flag, grouped into ISUPPORT's four parameter-behavior categories (`A,B,C,D`) by `kind` — `LIST` flags populate `A` (`invite-exception`/`I`, `ban-exception`/`e`, and `ban-mask`/`b`); `VALUE_ALWAYS`/`VALUE_SET_ONLY` flags populate `B`/`C` (`channel-key`/`k` and `user-limit`/`l`); `BOOLEAN` flags populate `D` (`moderated`/`members-only`/`private`/`secret`/`invite-only`/`topic-lock` — `m`,`n`,`p`,`s`,`i`,`t`) — this release's value is `Ibe,k,l,imnpst` |
-| `PREFIX` | Same recomputation trigger as `CHANMODES`, from the `MEMBER`-kind `ChannelMode` entries and their established prefix characters: `(ov)@+` this release (`operator`→`@`, `voice`→`+`, FR-045/FR-046, contracts/irc-protocol-commands.md "Channel Operations" `@`/`+` convention) — ordered highest-privilege first, the same order `353 RPL_NAMREPLY` already prefixes with |
+| `CHANMODES` | Derived from the recognized `ChannelMode` entries each time `SupportedFeatures` is read, so an `EXTENSION` command or config reload enabling/disabling a mode-contributing extension (FR-011/FR-012) shows at once: every currently-recognized (core plus enabled-extension) flag, grouped into ISUPPORT's four parameter-behavior categories (`A,B,C,D`) by `kind` — `LIST` flags populate `A` (`invite-exception`/`I`, `ban-exception`/`e`, and `ban-mask`/`b`); `VALUE_ALWAYS`/`VALUE_SET_ONLY` flags populate `B`/`C` (`channel-key`/`k` and `user-limit`/`l`); `BOOLEAN` flags populate `D` (`moderated`/`members-only`/`private`/`secret`/`invite-only`/`topic-lock` — `m`,`n`,`p`,`s`,`i`,`t`) — this release's value is `Ibe,k,l,imnpst` with core modes only, and `c` is added in group `D` while `strip-formatting` is enabled |
+| `PREFIX` | Cached, not re-derived with `CHANMODES`; built from the `MEMBER`-kind `ChannelMode` entries and their established prefix characters: `(ov)@+` this release (`operator`→`@`, `voice`→`+`, FR-045/FR-046, contracts/irc-protocol-commands.md "Channel Operations" `@`/`+` convention) — ordered highest-privilege first, the same order `353 RPL_NAMREPLY` already prefixes with |
 | `UTF8ONLY` | Fixed: present, no value (FR-054 — this server always enforces it, so the token is unconditional) |
 
 **Validation rules**: `CHANMODES`'s `A` group (`invite-exception`/`I`, `ban-exception`/`e`,
 `ban-mask`/`b`) and `D` group (and `B`/`C`, once either is non-empty) MUST list exactly the same
 flags `004 RPL_MYINFO`'s channel-mode-letter list already does (FR-051)
-— both read the same `ChannelMode` catalog, recomputed on the same
-`ExtensionRegistry` state transitions, so they cannot disagree by
+— both derive from the same recognized channel modes at the moment they
+are sent, so they cannot disagree by
 construction, not by convention two independent code paths have to
 remember to keep in sync. Similarly,
 `NICKLEN`/`CHANNELLEN`/`TOPICLEN`/`MODES` MUST always equal the value
@@ -601,11 +600,10 @@ actually enforced by
 at that moment (FR-056, FR-064) — all read the same `ServerConfiguration`
 fields, recomputed on the same load/reload transition, so these too
 cannot disagree by construction. A new session's registration burst MUST
-read the current, already-computed `SupportedFeatures` value, never
-trigger its own recomputation — sending `005` to 1,000
-concurrently-registering clients (SC-003) MUST NOT mean 1,000 redundant
-walks of the same, unchanged `ChannelMode` catalog or re-reads of the
-same, unchanged `ServerConfiguration` fields.
+read the cached lengths and `PREFIX`, never recompute them — sending
+`005` to 1,000 concurrently-registering clients (SC-003) MUST NOT mean
+1,000 re-reads of the same, unchanged `ServerConfiguration` fields. Only
+`CHANMODES` is derived per read, from the recognized channel modes.
 
 ## Capability — *Value Object, Capability Negotiation*
 
@@ -672,7 +670,7 @@ extension-provided behavior (FR-020).
 | `state` | enum: `ENABLED`, `DISABLED`, `FAILED` | `FAILED` = failed to start/errored at runtime without affecting other extensions (FR-020). |
 | `providedCapability` | `Capability` name, 0..1 | Present only for `CapabilityExtension`; absent for `ServerExtension` (e.g., cloak, admin). |
 | `extensionPoint` | string, 0..1 | Set only for extensions that supply a value or decision core code consumes rather than just adding a capability (e.g., `cloak` claims `hostname-display`). `null` for extensions with no such claim. `connection-admission` (FR-066, research.md "Connection-admission extension point") is a second recognized point — unclaimed by any extension in this release, since the future "G-line"-style connection-blocking extension it's reserved for isn't built yet; `jircd-core` still calls out to it on every accepted connection, always permitting the connection through while nothing claims it, the same default-permissive fallback `hostname-display` has when `cloak` is disabled. |
-| `contributedChannelModes` | set of `ChannelMode`, 0..* | `ServerExtension`-only (research.md "Channel/user mode extensibility"). Empty for every extension in this release — no extension contributes a mode yet — but the field exists now so a future one (e.g., a registered-channel flag) is an extension change, not a `Channel`/`ChannelMode` data-model change. Unlike `extensionPoint`, this isn't exclusive single-owner claim: multiple extensions may each contribute different flags, only conflicting if two claim the same `flag` character (`ChannelMode` validation rules). |
+| `contributedChannelModes` | set of `ChannelMode`, 0..* | `ServerExtension`-only (research.md "Channel/user mode extensibility"). Only `strip-formatting` contributes one (`c`, 018-strip-formatting-mode). The field makes a further one (e.g., a registered-channel flag) an extension change, not a `Channel`/`ChannelMode` data-model change. Unlike `extensionPoint`, this isn't exclusive single-owner claim: multiple extensions may each contribute different flags, only conflicting if two claim the same `flag` character (`ChannelMode` validation rules); registration rejects the later one, as it does a core letter. |
 | `contributedUserModes` | set of `UserMode`, 0..* | `ServerExtension`-only, the `UserMode` counterpart to `contributedChannelModes` (FR-044, research.md "User mode: `operator`"). Empty for every extension in this release — only `CORE`'s `operator` flag exists — but the field exists now so a future extension-contributed user-mode flag is an extension change, not a `ClientSession`/`UserMode` data-model change. Same non-exclusive-claim behavior as `contributedChannelModes`; conflicts only if two claim the same `flag` character within the `UserMode` namespace (independent of `ChannelMode`'s namespace, `UserMode` validation rules). |
 
 **Validation rules**: A transition to `DISABLED` or back to `ENABLED` MUST
@@ -798,13 +796,13 @@ ClientSession *---* Channel           (via channelMemberships / members)
 Channel        1---* ClientSession    (via operators, subset of members)
 Channel        1---* ClientSession    (via voiced, subset of members, independent of operators)
 Channel        *---* ChannelMode      (activeModes)
-ServerExtension 0---* ChannelMode     (optionally contributed; 0 in this release)
+ServerExtension 0---* ChannelMode     (optionally contributed; `c` by strip-formatting)
 ClientSession  *---* UserMode         (userModes; tracks administratorPrivilege
                                         exactly, FR-044)
 ServerExtension 0---* UserMode        (optionally contributed; 0 in this release)
 ExtensionRegistry 1---1 SupportedFeatures (server-scoped, one shared instance;
-                                            CHANMODES/PREFIX recomputed on
-                                            ExtensionRegistry state changes, FR-055)
+                                            CHANMODES derived on each read,
+                                            PREFIX cached, FR-055)
 ServerConfiguration 1---1 SupportedFeatures (NICKLEN/CHANNELLEN/TOPICLEN
                                             recomputed on ServerConfiguration
                                             load/reload, FR-056 — every

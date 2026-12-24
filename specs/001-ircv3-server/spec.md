@@ -405,8 +405,10 @@ their presented (not real) hostname.
 - How does the server behave when an optional extension fails to start or
   encounters an internal error while running — does the rest of the
   server continue operating?
-- *(Applies once a mode-contributing extension exists — no extension
-  contributes one in this release)* What happens to a channel that
+- *(Answered for `+c` by
+  [018-strip-formatting-mode](../018-strip-formatting-mode/spec.md) FR-012:
+  the flag stays stored, without effect and not shown, and takes effect
+  again when the extension is enabled)* What happens to a channel that
   already has an extension-contributed mode flag set when the
   administrator disables that extension — does the flag disappear, does
   it linger inertly, or something else?
@@ -795,9 +797,9 @@ their presented (not real) hostname.
   — and a mode query with no flag argument, MUST both be rejected with
   the same specific, actionable "unsupported mode" error FR-013's other
   operator-gated actions use — never silently ignored, misapplied, or
-  answered with a fabricated result. No extension in this release defines
-  an additional flag; the mechanism exists now so one can be added later
-  without revisiting this requirement. This extensibility guarantee
+  answered with a fabricated result. The `strip-formatting` extension
+  ([018-strip-formatting-mode](../018-strip-formatting-mode/spec.md))
+  defines the first additional flag, `c`. This extensibility guarantee
   covers simple on/off flags like the two FR-013 already defines; a
   channel mode that instead carries a value (e.g., a numeric limit) or a
   list (e.g., a set of masks) is a structurally different case this

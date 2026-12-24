@@ -32,6 +32,9 @@
         },
         {
             "type": "net.jircd.serverextensions.cloak.CloakExtension"
+        },
+        {
+            "type": "net.jircd.serverextensions.stripformatting.StripFormattingExtension"
         }
     ],
     "resources": [

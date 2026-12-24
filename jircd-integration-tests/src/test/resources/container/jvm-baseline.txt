@@ -7,7 +7,7 @@ cap multi-prefix
 cap server-time
 cap userhost-in-names
 isupport CASEMAPPING=rfc1459
-isupport CHANMODES=Ibe,k,l,imnpst
+isupport CHANMODES=Ibe,k,l,cimnpst
 isupport CHANNELLEN=50
 isupport CHANTYPES=#
 isupport EXCEPTS=e

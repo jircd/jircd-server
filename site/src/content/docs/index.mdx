@@ -25,8 +25,8 @@ import { Card, CardGrid } from '@astrojs/starlight/components';
     else is an extension.
   </Card>
   <Card title="Runtime-toggleable extensions" icon="setting">
-    Capabilities, hostname cloaking and in-band administration load as separate modules that an
-    administrator enables or disables without a restart. See the [Administrator Guide](/admin/configuration/).
+    Capabilities, hostname cloaking, formatting stripping and in-band administration load as
+    separate modules that an administrator enables or disables without a restart. See the [Administrator Guide](/admin/configuration/).
   </Card>
   <Card title="IRCv3 capabilities" icon="approve-check">
     `message-tags`, `server-time`, `echo-message`, `away-notify`, `batch`, `multi-prefix` and
@@ -41,7 +41,8 @@ import { Card, CardGrid } from '@astrojs/starlight/components';
 
 JIRCD is a standalone IRC server written in Java. Its defining feature is modularity with a clear
 boundary: core protocol behaviour is always present, while individual IRCv3 capabilities, hostname
-cloaking and in-band server administration are independently loadable extensions.
+cloaking, formatting stripping (channel mode `c`) and in-band server administration are
+independently loadable extensions.
 
 Developers can write their own capability provider against the
 [extension API reference](/api/).
@@ -61,7 +62,7 @@ services such as NickServ. See [commands](/user/commands/), [channel modes](/use
 | Users | `WHO`, `WHOIS`, `WHOWAS`, `USERHOST`, `ISON` |
 | Server information | `MOTD`, `LUSERS`, `VERSION`, `STATS`, `TIME`, `ADMIN`, `INFO`, `HELP` |
 | Administration | `KILL`, `REHASH`, and JIRCD's own `SAJOIN`, `SAMODE`, `WHOHOST` and `EXTENSION` |
-| Channel modes | `b`, `e`, `I`, `k`, `l`, `i`, `m`, `n`, `p`, `s`, `t`; `o` and `v` for members |
+| Channel modes | `b`, `e`, `I`, `k`, `l`, `i`, `m`, `n`, `p`, `s`, `t`; `o` and `v` for members; `c` with the `strip-formatting` extension |
 | User modes | `i`, `o`, `w` |
 | Capabilities | `message-tags`, `server-time`, `echo-message`, `away-notify`, `batch`, `multi-prefix`, `userhost-in-names`, `cap-notify` |
 

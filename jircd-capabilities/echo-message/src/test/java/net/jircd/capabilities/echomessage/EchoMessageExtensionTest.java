@@ -83,13 +83,16 @@ class EchoMessageExtensionTest {
     }
 
     private MessageDelivery.Delivery send(ClientSession sender, String command, String target) {
+        String body = command.equals("TAGMSG") ? null : "hello";
+        MessageDelivery.AuthorizedTarget authorized =
+                delivery.authorize(sender, target, body, true);
         return delivery.deliver(
                 sender,
                 command,
                 target,
-                command.equals("TAGMSG") ? null : "hello",
+                authorized.body(),
                 Map.of(),
-                delivery.authorize(sender, target, true),
+                authorized,
                 recipient -> true);
     }
 

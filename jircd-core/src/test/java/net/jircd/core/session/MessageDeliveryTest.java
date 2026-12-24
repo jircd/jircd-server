@@ -29,6 +29,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import net.jircd.core.extension.AbstractCapabilityExtension;
 import net.jircd.core.extension.ExtensionRegistry;
+import net.jircd.core.extension.ServerContext;
+import net.jircd.core.extension.ServerExtension;
 import net.jircd.core.extension.capability.CapabilityRegistrar;
 import net.jircd.core.extension.capability.DeliveryRole;
 import net.jircd.core.extension.capability.InboundTagResult;
@@ -186,7 +188,7 @@ class MessageDeliveryTest {
         ClientSession mallory = user("mallory");
         join(alice, "#c");
         join(bob, "#c");
-        MessageDelivery.AuthorizedTarget forChannel = delivery.authorize(alice, "#c", true);
+        MessageDelivery.AuthorizedTarget forChannel = delivery.authorize(alice, "#c", "hi", true);
 
         org.assertj.core.api.Assertions.assertThatThrownBy(() ->
                         delivery.deliver(
@@ -227,7 +229,7 @@ class MessageDeliveryTest {
         ClientSession alice = user("alice");
         ClientSession bob = user("bob");
         MessageDelivery.AuthorizedTarget denied =
-                delivery.authorize(alice, "#does-not-exist", false);
+                delivery.authorize(alice, "#does-not-exist", "hi", false);
 
         MessageDelivery.Delivery sent =
                 delivery.deliver(
@@ -236,6 +238,189 @@ class MessageDeliveryTest {
         assertThat(denied).isEmpty();
         assertThat(sent.recipients()).isEmpty();
         assertThat(received(bob)).isEmpty();
+    }
+
+    @Test
+    void aFailedAuthorizationStillRefusesAnotherChannelBody() {
+        ClientSession alice = user("alice");
+        MessageDelivery.AuthorizedTarget denied =
+                delivery.authorize(alice, "#does-not-exist", "hi", false);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                        delivery.deliver(
+                                alice,
+                                "PRIVMSG",
+                                "#does-not-exist",
+                                "other",
+                                Map.of(),
+                                denied,
+                                r -> true))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("body");
+    }
+
+    // --- contributed channel message transformation (spec 018) ---
+
+    /** A flag 'X' that removes every '!', counting how often it is asked. */
+    private static final class Stripper implements ServerExtension {
+        static final ChannelMode FLAG =
+                new ChannelMode(
+                        "stripper",
+                        'X',
+                        ChannelMode.Kind.BOOLEAN,
+                        Set.of(GateAction.SEND),
+                        "stripper");
+        final AtomicInteger calls = new AtomicInteger();
+
+        @Override
+        public String id() {
+            return "stripper";
+        }
+
+        @Override
+        public void start(ServerContext context) {
+            // Nothing to start.
+        }
+
+        @Override
+        public void stop() {
+            // Nothing to stop.
+        }
+
+        @Override
+        public Set<ChannelMode> contributedChannelModes() {
+            return Set.of(FLAG);
+        }
+
+        @Override
+        public String transformChannelMessage(ChannelMode mode, String text) {
+            calls.incrementAndGet();
+            return text.replace("!", "");
+        }
+    }
+
+    private Stripper enableStripper(String channel) {
+        Stripper stripper = new Stripper();
+        extensions.register(stripper);
+        extensions.enable(stripper.id());
+        channels.lookup(channel).orElseThrow().setMode(Stripper.FLAG);
+        return stripper;
+    }
+
+    private MessageDelivery.Delivery say(ClientSession sender, String target, String text) {
+        MessageDelivery.AuthorizedTarget authorized =
+                delivery.authorize(sender, target, text, true);
+        return delivery.deliver(
+                sender, "PRIVMSG", target, authorized.body(), Map.of(), authorized, r -> true);
+    }
+
+    @Test
+    void recipientsTheEchoAndTheEnvelopeCarryTheTransformedText() {
+        enable(new Provider());
+        ClientSession alice = user("alice", "copy");
+        ClientSession bob = user("bob");
+        join(alice, "#c");
+        join(bob, "#c");
+        enableStripper("#c");
+
+        MessageDelivery.Delivery sent = say(alice, "#c", "hi! there!");
+
+        assertThat(sent.envelope().body()).isEqualTo("hi there");
+        assertThat(received(alice)).endsWith("PRIVMSG #c :hi there\r\n");
+        assertThat(received(bob)).endsWith("PRIVMSG #c :hi there\r\n");
+    }
+
+    @Test
+    void aChangedBlankResultDeliversNothingAndReportsOnlyWhenAsked() {
+        ClientSession alice = user("alice");
+        ClientSession bob = user("bob");
+        join(alice, "#c");
+        join(bob, "#c");
+        enableStripper("#c");
+
+        assertThat(delivery.authorize(alice, "#c", "! !", true)).isEmpty();
+        assertThat(delivery.authorize(alice, "#c", "!", false)).isEmpty();
+
+        assertThat(received(alice)).contains(" 412 alice :No text to send").hasLineCount(1);
+        assertThat(received(bob)).isEmpty();
+    }
+
+    @Test
+    void unchangedBlankTextIsStillDelivered() {
+        ClientSession alice = user("alice");
+        ClientSession bob = user("bob");
+        join(alice, "#c");
+        join(bob, "#c");
+        enableStripper("#c");
+
+        say(alice, "#c", "  ");
+
+        assertThat(received(alice)).isEmpty();
+        assertThat(received(bob)).endsWith("PRIVMSG #c :  \r\n");
+    }
+
+    @Test
+    void theSendGatesAreAppliedFirstAndTheExtensionIsNotAsked() {
+        ClientSession op = user("op");
+        ClientSession outsider = user("outsider");
+        ClientSession member = user("member");
+        join(op, "#c");
+        join(member, "#c");
+        Stripper stripper = enableStripper("#c");
+        Channel channel = channels.lookup("#c").orElseThrow();
+        channel.setMode(CoreChannelModes.MEMBERS_ONLY);
+        assertThat(delivery.authorize(outsider, "#c", "!", true)).isEmpty();
+        channel.setMode(CoreChannelModes.MODERATED);
+        assertThat(delivery.authorize(member, "#c", "!", true)).isEmpty();
+        channel.grantVoice(member);
+        channel.addBan(new BanEntry("member!*@*", "op", Instant.EPOCH));
+        assertThat(delivery.authorize(member, "#c", "!", true)).isEmpty();
+
+        assertThat(stripper.calls).hasValue(0);
+        assertThat(received(outsider)).contains(" 404 ").doesNotContain(" 412 ");
+        assertThat(received(member)).contains(" 404 ").doesNotContain(" 412 ");
+    }
+
+    @Test
+    void aChannelBodyThatIsNotTheAuthorizedOneIsRefused() {
+        ClientSession alice = user("alice");
+        ClientSession bob = user("bob");
+        join(alice, "#c");
+        join(bob, "#c");
+        enableStripper("#c");
+        MessageDelivery.AuthorizedTarget authorized = delivery.authorize(alice, "#c", "hi!", true);
+
+        for (MessageDelivery.AuthorizedTarget target :
+                List.of(authorized, delivery.authorize(alice, "#c", true))) {
+            org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                            delivery.deliver(
+                                    alice, "PRIVMSG", "#c", "hi!", Map.of(), target, r -> true))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThat(received(bob)).isEmpty();
+    }
+
+    @Test
+    void directMessagesAndBodylessCallsAreUntouched() {
+        ClientSession alice = user("alice");
+        ClientSession bob = user("bob");
+        join(alice, "#c");
+        join(bob, "#c");
+        Stripper stripper = enableStripper("#c");
+
+        say(alice, "bob", "hi!");
+        assertThat(delivery.authorize(alice, "#c", true).body()).isNull();
+        delivery.deliver(
+                alice,
+                "TAGMSG",
+                "#c",
+                null,
+                Map.of(),
+                delivery.authorize(alice, "#c", true),
+                r -> true);
+
+        assertThat(stripper.calls).hasValue(0);
+        assertThat(received(bob)).contains("PRIVMSG bob hi!\r\n");
     }
 
     // --- recipients and roles ---
@@ -254,7 +439,7 @@ class MessageDeliveryTest {
                         "#c",
                         "hi",
                         Map.of(),
-                        delivery.authorize(alice, "#c", true),
+                        delivery.authorize(alice, "#c", "hi", true),
                         r -> true);
 
         assertThat(sent.recipients()).containsOnlyKeys(bob);
@@ -308,7 +493,7 @@ class MessageDeliveryTest {
                         "#c",
                         "a",
                         Map.of(),
-                        delivery.authorize(echoing, "#c", true),
+                        delivery.authorize(echoing, "#c", "a", true),
                         r -> true);
         MessageDelivery.Delivery without =
                 delivery.deliver(
@@ -317,7 +502,7 @@ class MessageDeliveryTest {
                         "#c",
                         "b",
                         Map.of(),
-                        delivery.authorize(silent, "#c", true),
+                        delivery.authorize(silent, "#c", "b", true),
                         r -> true);
 
         assertThat(withCopy.recipients().get(echoing)).containsExactly(DeliveryRole.SENDER_COPY);
@@ -389,7 +574,7 @@ class MessageDeliveryTest {
                         "#c",
                         "hello",
                         Map.of(),
-                        delivery.authorize(sender, "#c", true),
+                        delivery.authorize(sender, "#c", "hello", true),
                         r -> true);
 
         String msgid = sent.envelope().messageId().toString();
@@ -421,7 +606,7 @@ class MessageDeliveryTest {
                         "#c",
                         "hi",
                         Map.of(),
-                        delivery.authorize(sender, "#c", true),
+                        delivery.authorize(sender, "#c", "hi", true),
                         r -> true);
 
         assertThat(provider.seenContext.get()).isSameAs(sent.context());
@@ -539,7 +724,7 @@ class MessageDeliveryTest {
                 "#c",
                 "hi",
                 Map.of("+private", "secret"),
-                delivery.authorize(sender, "#c", true),
+                delivery.authorize(sender, "#c", "hi", true),
                 r -> true);
 
         assertThat(received(first)).contains("+private=secret");
@@ -566,7 +751,7 @@ class MessageDeliveryTest {
                 "#c",
                 "hi",
                 Map.of("+private", "secret"),
-                delivery.authorize(sender, "#c", true),
+                delivery.authorize(sender, "#c", "hi", true),
                 r -> true);
 
         assertThat(received(owner)).contains("+private=secret");

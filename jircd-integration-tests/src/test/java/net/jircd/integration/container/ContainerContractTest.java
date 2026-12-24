@@ -45,7 +45,7 @@ class ContainerContractTest {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(15);
 
-    /** Every capability and both server extensions, so the baseline covers all nine modules. */
+    /** Every capability and every server extension, so the baseline covers all ten modules. */
     private static final String EVERYTHING_ENABLED_YAML =
             """
             capabilities:
@@ -57,7 +57,10 @@ class ContainerContractTest {
               server-time: enabled
               userhost-in-names: enabled
             """
-                    + TestServer.adminAndCloakEnabledYaml();
+                    + TestServer.adminAndCloakEnabledYaml()
+                            .replace(
+                                    "  cloak: enabled\n",
+                                    "  cloak: enabled\n  strip-formatting: enabled\n");
 
     @TempDir Path dir;
 
