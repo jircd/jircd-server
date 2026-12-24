@@ -36,6 +36,7 @@ import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -816,8 +817,6 @@ public final class ConnectionHandler {
         }
     }
 
-    // The Ending resources are never read: closing them is what they are for.
-    @SuppressWarnings("PMD.UnusedLocalVariable")
     private void serveSession(
             ClientSession session,
             Socket socket,
@@ -849,9 +848,8 @@ public final class ConnectionHandler {
         // Callbacks first: once attached, a publication can queue to this writer, and an overflow
         // or write failure must already reach the connection's cleanup rather than the no-op
         // defaults.
-        try (Ending teardown =
-                        () -> awaitTeardown(socket, liveness.get(), writer, overflowCleanup);
-                Ending cleanup = () -> disconnectCleanup.cleanup(session, INTERNAL_ERROR)) {
+        try (Ending _ = () -> awaitTeardown(socket, liveness.get(), writer, overflowCleanup);
+                Ending _ = () -> disconnectCleanup.cleanup(session, INTERNAL_ERROR)) {
             writer.setOnSendqOverflow(() ->
                     startOverflowCleanup(session, writer, socket, connectionId, overflowCleanup));
             writer.setOnWriteFailure(() -> disconnectCleanup.cleanup(session, "Excess Flood"));
@@ -1014,31 +1012,30 @@ public final class ConnectionHandler {
      * so that deadline is not rounded up to the next tick; once the session registers, the loop
      * falls back to the tick.
      */
-    // The Ending resources are never read: closing them is what they are for.
-    @SuppressWarnings("PMD.UnusedLocalVariable")
     static void runLivenessLoop(
             ClientSession session, LivenessMonitor livenessMonitor, Socket socket) {
         // The reverse order again: a failed check cleans the session up, which queues the QUIT,
-        // and the socket is closed in every case so the read loop ends.
-        try (Ending close = () -> drainAndClose(session, socket)) {
-            boolean completed = false;
-            try {
-                while (!session.lifecycle().isClosing()) {
-                    try {
-                        Thread.sleep(livenessMonitor.nextCheckDelay(LIVENESS_CHECK_TICK));
-                    } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                        break;
-                    }
-                    if (session.lifecycle().isClosing()) {
-                        break;
-                    }
-                    livenessMonitor.checkNow();
+        // and the socket is closed in every case so the read loop ends. A failure in either never
+        // replaces the loop's.
+        AtomicBoolean completed = new AtomicBoolean();
+        try (Ending _ = () -> drainAndClose(session, socket);
+                Ending _ =
+                        () -> {
+                            if (!completed.get()) livenessMonitor.abandon(INTERNAL_ERROR);
+                        }) {
+            while (!session.lifecycle().isClosing()) {
+                try {
+                    Thread.sleep(livenessMonitor.nextCheckDelay(LIVENESS_CHECK_TICK));
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    break;
                 }
-                completed = true;
-            } finally {
-                if (!completed) livenessMonitor.abandon(INTERNAL_ERROR);
+                if (session.lifecycle().isClosing()) {
+                    break;
+                }
+                livenessMonitor.checkNow();
             }
+            completed.set(true);
         }
     }
 

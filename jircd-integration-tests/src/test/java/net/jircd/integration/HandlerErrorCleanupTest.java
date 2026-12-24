@@ -98,7 +98,7 @@ final class HandlerErrorCleanupTest {
         return log.list.stream().filter(event -> event.getLevel() == Level.ERROR).toList();
     }
 
-    private static RawIrcClient connect(TestServer server) throws Exception {
+    private static RawIrcClient connect(TestServer server) throws IOException {
         return RawIrcClient.connectPlaintext(server.plaintextPort());
     }
 
@@ -115,7 +115,7 @@ final class HandlerErrorCleanupTest {
     private static void assertEnded(RawIrcClient client) throws IOException {
         try {
             client.readUntil("never sent", WAIT);
-        } catch (SocketException reset) {
+        } catch (SocketException _) {
             return;
         } catch (IOException end) {
             assertThat(end).hasMessageStartingWith("Connection closed");

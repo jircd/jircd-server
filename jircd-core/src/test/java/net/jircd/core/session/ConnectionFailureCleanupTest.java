@@ -20,7 +20,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
-import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetAddress;
@@ -57,7 +56,7 @@ final class ConnectionFailureCleanupTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void failureWhileReadingRunsCleanup(boolean error) throws Exception {
+    void failureWhileReadingRunsCleanup(boolean error) throws InterruptedException {
         InputStream failing =
                 new InputStream() {
                     @Override
@@ -75,7 +74,7 @@ final class ConnectionFailureCleanupTest {
 
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
-    void failureBeforeTheReadLoopRunsCleanup(boolean error) throws Exception {
+    void failureBeforeTheReadLoopRunsCleanup(boolean error) throws InterruptedException {
         Supplier<Integer> keepAlive =
                 () -> {
                     fail(error);
@@ -90,7 +89,8 @@ final class ConnectionFailureCleanupTest {
     }
 
     @Test
-    void errorAfterAnotherDisconnectClaimedTheSessionDoesNotCleanUpAgain() throws Exception {
+    void errorAfterAnotherDisconnectClaimedTheSessionDoesNotCleanUpAgain()
+            throws InterruptedException {
         DisconnectCleanup cleanup = cleanup(() -> {});
         ConnectionHandler handler = handler(() -> 60, cleanup);
         handler.registerHandler(
@@ -106,7 +106,7 @@ final class ConnectionFailureCleanupTest {
     }
 
     @Test
-    void cleanupThatFailsStillClosesTheSocket() throws Exception {
+    void cleanupThatFailsStillClosesTheSocket() throws InterruptedException {
         DisconnectCleanup cleanup =
                 cleanup(() -> {
                     throw new AssertionError("cleanup failed");
@@ -148,6 +148,37 @@ final class ConnectionFailureCleanupTest {
                 .isInstanceOf(AssertionError.class);
 
         assertThat(cleanups).hasSize(1);
+        assertThat(socket.isClosed()).isTrue();
+    }
+
+    @Test
+    void cleanupFailureInTheLivenessLoopIsSuppressedOnTheLoopFailure() {
+        ClientSession session =
+                new ClientSession(
+                        "c1",
+                        "127.0.0.1",
+                        new RateLimitBucket(10, 10, Clock.systemUTC()),
+                        false,
+                        null);
+        LivenessMonitor monitor =
+                new LivenessMonitor(
+                        session,
+                        cleanup(() -> {
+                            throw new IllegalStateException("cleanup failed");
+                        }),
+                        Duration.ofSeconds(60),
+                        Duration.ofSeconds(10),
+                        null,
+                        Instant.now(),
+                        new FailingClock());
+        FakeSocket socket = new FakeSocket(InputStream.nullInputStream());
+
+        assertThatThrownBy(() -> ConnectionHandler.runLivenessLoop(session, monitor, socket))
+                .hasMessage("clock failed")
+                .satisfies(failure ->
+                        assertThat(failure.getSuppressed())
+                                .extracting(Throwable::getMessage)
+                                .containsExactly("cleanup failed"));
         assertThat(socket.isClosed()).isTrue();
     }
 
@@ -193,7 +224,7 @@ final class ConnectionFailureCleanupTest {
     }
 
     private FakeSocket serve(ConnectionHandler handler, InputStream input)
-            throws IOException, InterruptedException {
+            throws InterruptedException {
         FakeSocket socket = new FakeSocket(input);
         handler.accept(socket);
         assertThat(threads.getFirst().join(Duration.ofSeconds(5))).isTrue();

@@ -80,6 +80,17 @@ public final class NickCommandHandler implements CommandHandler {
             return;
         }
 
+        String previous = session.nickname();
+        // The prefix on a NICK change notification is the identity recipients already know the
+        // sender by — captured before setNickname mutates it below. It
+        // runs extension code, so it is taken before the claim: a failure then changes nothing.
+        boolean isChange =
+                session.lifecycle().isRegistered()
+                        && previous != null
+                        && !previous.equals(requested);
+        String oldHostmask =
+                isChange ? PresentedIdentity.presentedForm(session, extensionRegistry) : null;
+
         if (!nicknameRegistry.claim(requested, session)) {
             Replies.sendFitted(
                     session,
@@ -90,22 +101,12 @@ public final class NickCommandHandler implements CommandHandler {
             return;
         }
 
-        String previous = session.nickname();
         // A case-only (or otherwise RFC1459-equivalent) change keeps the same registry key.
         // Releasing the previous spelling in that case would remove this session's newly-confirmed
         // claim.
         if (previous != null && !CaseMapping.fold(previous).equals(CaseMapping.fold(requested))) {
             nicknameRegistry.release(previous, session);
         }
-        // The prefix on a NICK change notification is the identity recipients already know the
-        // sender by — captured before setNickname mutates it below.
-        boolean isChange =
-                session.lifecycle().isRegistered()
-                        && previous != null
-                        && !previous.equals(requested);
-        String oldHostmask =
-                isChange ? PresentedIdentity.presentedForm(session, extensionRegistry) : null;
-
         Message notification =
                 isChange
                         ? new Message(
