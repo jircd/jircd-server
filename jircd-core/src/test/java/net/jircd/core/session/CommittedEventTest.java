@@ -494,7 +494,7 @@ class CommittedEventTest {
         assertThat(outputs.get(alice).toString(StandardCharsets.UTF_8)).contains(" 306 ");
         assertThat(events(EventKind.AWAY_CHANGED))
                 .singleElement()
-                .extracting(event -> event.subject())
+                .extracting(CommittedEvent::subject)
                 .isEqualTo("alice!ident@hidden.invalid");
     }
 

@@ -347,9 +347,10 @@ administratorCredentials:
   hostname, which a cloak exists to hide. A WARN names the extension, at most
   once a minute; nothing is thrown into the command path.
 - **A failing `hostname-display` extension shows `hidden.invalid`.** This covers
-  a `RuntimeException`, a `LinkageError`, and a `null`, empty, or
-  whitespace- or control-character-bearing value. The real hostname is never the
-  fallback. The placeholder is not used to decide access: while the lookup fails,
+  a `RuntimeException` or `LinkageError` from `display` or `extensionPoint`, and
+  a `null`, empty, or whitespace- or control-character-bearing value; the
+  whitespace and control-character check applies to the value after the 63-byte
+  cut above. The real hostname is never the fallback. The placeholder is not used to decide access: while the lookup fails,
   a channel with any ban refuses `JOIN` (`474`) and messages (`404` for
   `PRIVMSG`, silence for `NOTICE`), and no invite exception applies. Channels
   without bans are unaffected. A WARN names the extension and the failure type,

@@ -24,15 +24,22 @@ import ch.qos.logback.core.read.ListAppender;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
+import net.jircd.core.extension.AbstractCapabilityExtension;
 import net.jircd.core.extension.ExtensionRegistry;
 import net.jircd.core.extension.HostnameDisplayExtension;
 import net.jircd.core.extension.ServerContext;
 import net.jircd.core.extension.ServerExtension;
+import net.jircd.core.extension.capability.CapabilityRegistrar;
+import net.jircd.core.extension.capability.CommittedEvent;
+import net.jircd.core.extension.capability.EventKind;
 import net.jircd.core.session.command.JoinCommandHandler;
+import net.jircd.core.session.command.KickCommandHandler;
 import net.jircd.core.session.command.MessageCommandHandler;
 import net.jircd.protocol.MalformedMessageException;
 import net.jircd.protocol.MessageParser;
@@ -40,6 +47,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.slf4j.LoggerFactory;
 
@@ -226,6 +234,126 @@ class HostnameDisplayFailureTest {
                 .doesNotContain(REAL);
     }
 
+    /** Ways the extension's own metadata calls can throw once it is enabled (#211). */
+    enum Breakage {
+        EXTENSION_POINT,
+        ID_AND_DISPLAY
+    }
+
+    private void breakCloak(Breakage breakage) {
+        if (breakage == Breakage.EXTENSION_POINT) {
+            cloak.pointBroken = true;
+        } else {
+            cloak.idBroken = true;
+            cloak.fail();
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(Breakage.class)
+    void aThrowingMetadataCallShowsThePlaceholderAndResolvesNothing(Breakage breakage) {
+        breakCloak(breakage);
+
+        assertThat(PresentedIdentity.displayHostname(joiner, extensions)).isEqualTo(PLACEHOLDER);
+        assertThat(PresentedIdentity.resolvedForm(joiner, extensions)).isEmpty();
+    }
+
+    @ParameterizedTest
+    @EnumSource(Breakage.class)
+    void aThrowingMetadataCallGrantsNoInviteException(Breakage breakage)
+            throws MalformedMessageException {
+        Channel channel = ownedChannel();
+        channel.setMode(CoreChannelModes.INVITE_ONLY);
+        breakCloak(breakage);
+
+        join();
+
+        assertThat(joinerText())
+                .contains(" 473 joiner #c :Cannot join channel (+i)")
+                .doesNotContain(REAL);
+        assertThat(channel.members()).containsExactly(owner);
+    }
+
+    @ParameterizedTest
+    @EnumSource(Breakage.class)
+    void aThrowingMetadataCallNeverAbortsAKick(Breakage breakage) throws MalformedMessageException {
+        List<CommittedEvent> events = new CopyOnWriteArrayList<>();
+        listenForKicks(events);
+        Channel channel = ownedChannel();
+        channels.join("#c", joiner, ignored -> true);
+        breakCloak(breakage);
+
+        new KickCommandHandler(channels, extensions, () -> "server")
+                .handle(owner, MessageParser.parse("KICK #c joiner :out"));
+
+        assertThat(channel.members()).containsExactly(owner);
+        assertThat(ownerText())
+                .contains(":owner!owner@" + PLACEHOLDER + " KICK #c joiner out")
+                .doesNotContain(REAL);
+        assertThat(events)
+                .singleElement()
+                .extracting(CommittedEvent::subject)
+                .isEqualTo("joiner!joiner@" + PLACEHOLDER);
+    }
+
+    @Test
+    void aThrowingIdDoesNotDiscardAWorkingDisplay() {
+        cloak.idBroken = true;
+
+        assertThat(PresentedIdentity.displayHostname(joiner, extensions))
+                .isEqualTo("cloaked.example");
+    }
+
+    @Test
+    void theFailureWarningNamesTheClassWhenTheIdThrows() {
+        PresentedIdentity.useClockForTest(() -> 1_000_000_000L);
+        breakCloak(Breakage.ID_AND_DISPLAY);
+        Logger logger = (Logger) LoggerFactory.getLogger(PresentedIdentity.class);
+        ListAppender<ILoggingEvent> log = new ListAppender<>();
+        log.start();
+        logger.addAppender(log);
+        try {
+            PresentedIdentity.displayHostname(joiner, extensions);
+
+            assertThat(log.list)
+                    .singleElement()
+                    .satisfies(event ->
+                            assertThat(event.getFormattedMessage())
+                                    .contains(SwitchableCloak.class.getName())
+                                    .doesNotContain(REAL));
+        } finally {
+            logger.detachAppender(log);
+        }
+    }
+
+    @Test
+    void anUnrelatedExtensionWithAThrowingExtensionPointHasNoEffect() {
+        ExtensionRegistry registry = new ExtensionRegistry();
+        UnrelatedExtension unrelated = new UnrelatedExtension();
+        registry.register(unrelated);
+        registry.enable("unrelated");
+        unrelated.pointBroken = true;
+
+        assertThat(PresentedIdentity.resolvedForm(joiner, registry))
+                .contains("joiner!joiner@" + REAL);
+    }
+
+    private void listenForKicks(List<CommittedEvent> events) {
+        extensions.register(
+                new AbstractCapabilityExtension("spy") {
+                    @Override
+                    public void register(CapabilityRegistrar registrar) {
+                        registrar.onEvent(
+                                EventKind.KICKED,
+                                event -> {
+                                    events.add(event);
+                                    return List.of();
+                                });
+                    }
+                });
+        extensions.enable("spy");
+    }
+
     private Channel ownedChannel() {
         return channels.join("#c", owner, ignored -> true).orElseThrow().channel();
     }
@@ -267,6 +395,11 @@ class HostnameDisplayFailureTest {
         final AtomicReference<Supplier<String>> behaviour =
                 new AtomicReference<>(() -> "cloaked.example");
 
+        /** Set only after enable, which itself calls both methods. */
+        volatile boolean idBroken;
+
+        volatile boolean pointBroken;
+
         void fail() {
             behaviour.set(() -> {
                 throw new IllegalStateException("display failed for " + REAL);
@@ -275,11 +408,17 @@ class HostnameDisplayFailureTest {
 
         @Override
         public String id() {
+            if (idBroken) {
+                throw new IllegalStateException("id failed for " + REAL);
+            }
             return "switchable-cloak";
         }
 
         @Override
         public String extensionPoint() {
+            if (pointBroken) {
+                throw new IllegalStateException("extensionPoint failed for " + REAL);
+            }
             return "hostname-display";
         }
 
@@ -296,6 +435,33 @@ class HostnameDisplayFailureTest {
         @Override
         public String display(String hostname) {
             return behaviour.get().get();
+        }
+    }
+
+    private static final class UnrelatedExtension implements ServerExtension {
+        volatile boolean pointBroken;
+
+        @Override
+        public String id() {
+            return "unrelated";
+        }
+
+        @Override
+        public String extensionPoint() {
+            if (pointBroken) {
+                throw new IllegalStateException("extensionPoint failed");
+            }
+            return null;
+        }
+
+        @Override
+        public void start(ServerContext context) {
+            // Stateless test extension: nothing to set up.
+        }
+
+        @Override
+        public void stop() {
+            // Stateless test extension: nothing to release.
         }
     }
 }

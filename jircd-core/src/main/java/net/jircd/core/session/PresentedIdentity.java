@@ -85,27 +85,35 @@ public final class PresentedIdentity {
     /** The displayed hostname, or {@code null} when the extension fails to give a usable one. */
     private static String lookup(ClientSession session, ExtensionRegistry extensionRegistry) {
         for (Extension extension : extensionRegistry.enabled()) {
+            // The type tests come first: no other extension's extensionPoint() matters here.
             if (extension instanceof ServerExtension serverExtension
-                    && "hostname-display".equals(serverExtension.extensionPoint())
                     && extension instanceof HostnameDisplayExtension cloak) {
-                return ask(cloak, session.realHostname(), extension.id());
+                try {
+                    if ("hostname-display".equals(serverExtension.extensionPoint())) {
+                        return ask(cloak, session.realHostname(), extension);
+                    }
+                } catch (RuntimeException | LinkageError e) {
+                    // It may be the cloak, so the real hostname must not be shown.
+                    warnFailed(extension, e.getClass().getSimpleName());
+                    return null;
+                }
             }
         }
         return session.realHostname();
     }
 
-    private static String ask(HostnameDisplayExtension cloak, String real, String extensionId) {
+    private static String ask(HostnameDisplayExtension cloak, String real, Extension extension) {
         String host;
         try {
             host = cloak.display(real);
         } catch (RuntimeException | LinkageError e) {
             // Only the type: the message may carry the hostname.
-            warnFailed(extensionId, e.getClass().getSimpleName());
+            warnFailed(extension, e.getClass().getSimpleName());
             return null;
         }
-        String shown = host == null ? "" : bounded(host, extensionId);
+        String shown = host == null ? "" : bounded(host, extension);
         if (shown.isEmpty() || shown.codePoints().anyMatch(PresentedIdentity::breaksLine)) {
-            warnFailed(extensionId, "unusable value");
+            warnFailed(extension, "unusable value");
             return null;
         }
         return shown;
@@ -120,7 +128,7 @@ public final class PresentedIdentity {
      * One pass counts each code point's UTF-8 bytes without encoding, and stops at the first one
      * past the cap, so a huge value costs work proportional to the cap.
      */
-    private static String bounded(String host, String extensionId) {
+    private static String bounded(String host, Extension extension) {
         int cap = ServerConfiguration.PRESENTED_HOST_MAX_BYTES;
         int used = 0;
         int end = 0;
@@ -128,7 +136,7 @@ public final class PresentedIdentity {
             int codePoint = host.codePointAt(end);
             int bytes = utf8Bytes(codePoint);
             if (used + bytes > cap) {
-                warnOverlong(extensionId);
+                warnOverlong(extension);
                 return host.substring(0, end);
             }
             used += bytes;
@@ -147,22 +155,31 @@ public final class PresentedIdentity {
         return codePoint < 0x10000 ? 3 : 4;
     }
 
-    private static void warnOverlong(String extensionId) {
+    private static void warnOverlong(Extension extension) {
         if (due(LAST_WARNED_OVERLONG)) {
             LOG.warn(
                     "Extension {} presented a hostname over {} bytes; truncating it",
-                    extensionId,
+                    nameOf(extension),
                     ServerConfiguration.PRESENTED_HOST_MAX_BYTES);
         }
     }
 
-    private static void warnFailed(String extensionId, String failure) {
+    private static void warnFailed(Extension extension, String failure) {
         if (due(LAST_WARNED_FAILED)) {
             LOG.warn(
                     "Extension {} failed to present a hostname ({}); showing {}",
-                    extensionId,
+                    nameOf(extension),
                     failure,
                     PLACEHOLDER);
+        }
+    }
+
+    /** The extension's id for a warning, or its class name when {@code id()} itself fails. */
+    private static String nameOf(Extension extension) {
+        try {
+            return extension.id();
+        } catch (RuntimeException | LinkageError e) {
+            return extension.getClass().getName();
         }
     }
 

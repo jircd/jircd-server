@@ -24,6 +24,9 @@ package net.jircd.core.extension;
  * {@code null}, an empty string or a value with whitespace or control characters, the server shows
  * {@code hidden.invalid}, never the real hostname. A channel with any ban then refuses the user's
  * JOIN and messages, and no invite exception applies.
+ *
+ * <p>A longer value is first cut to 63 UTF-8 bytes; the whitespace and control character check
+ * applies to what is left.
  */
 @FunctionalInterface
 public interface HostnameDisplayExtension {

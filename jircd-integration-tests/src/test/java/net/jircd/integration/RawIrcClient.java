@@ -278,6 +278,19 @@ public final class RawIrcClient implements AutoCloseable {
         return lines;
     }
 
+    /** Reads until the server closes the connection; throws if it is still open at the timeout. */
+    public void awaitClose(Duration timeout) throws IOException {
+        Instant deadline = Instant.now().plus(timeout);
+        do {
+            long remainingMillis = Duration.between(Instant.now(), deadline).toMillis();
+            socket.setSoTimeout((int) Math.max(1, remainingMillis));
+            if (readWireLine() == null) {
+                return;
+            }
+        } while (Instant.now().isBefore(deadline));
+        throw new java.net.SocketTimeoutException("Timed out waiting for the connection to close");
+    }
+
     public void registerAndAwaitWelcome(String nickname, String username) throws IOException {
         send("NICK " + nickname);
         send("USER " + username + " 0 * :" + username);

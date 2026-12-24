@@ -35,6 +35,7 @@ import net.jircd.core.session.CoreChannelModes;
 import net.jircd.core.session.RateLimitBucket;
 import net.jircd.core.session.SessionWriter;
 import net.jircd.core.session.TagRenderer;
+import net.jircd.protocol.MalformedMessageException;
 import net.jircd.protocol.MessageParser;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -105,7 +106,7 @@ class JoinIdentityFailureTest {
     }
 
     @Test
-    void failedIdentitySampleWithBansIsNeverTreatedAsAdmission() throws Exception {
+    void failedIdentitySampleWithBansIsNeverTreatedAsAdmission() throws MalformedMessageException {
         channel.addBan(new BanEntry("*!*@nobody.example", "owner", Instant.EPOCH));
 
         handler.handle(joiner, MessageParser.parse("JOIN #c"));
@@ -116,7 +117,7 @@ class JoinIdentityFailureTest {
     }
 
     @Test
-    void anErrorFromTheIdentitySampleNeverAdmits() throws Exception {
+    void anErrorFromTheIdentitySampleNeverAdmits() throws MalformedMessageException {
         hostname.error = true;
         var join = MessageParser.parse("JOIN #c");
 

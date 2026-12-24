@@ -36,6 +36,7 @@ import net.jircd.core.session.ClientSession;
 import net.jircd.core.session.RateLimitBucket;
 import net.jircd.core.session.SessionWriter;
 import net.jircd.core.session.TagRenderer;
+import net.jircd.protocol.MalformedMessageException;
 import net.jircd.protocol.MessageParser;
 import org.junit.jupiter.api.Test;
 
@@ -145,7 +146,8 @@ class KickEventIdentityTest {
     }
 
     @Test
-    void aLookupThatFailsOnceNeverLetsALaterNickChangeNameTheEvent() throws Exception {
+    void aLookupThatFailsOnceNeverLetsALaterNickChangeNameTheEvent()
+            throws MalformedMessageException {
         listenForKicks();
         AtomicInteger lookups = new AtomicInteger();
         extensions.register(new FirstVictimLookupFails(lookups));

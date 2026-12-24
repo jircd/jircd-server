@@ -55,6 +55,8 @@ final class HostnameDisplayFailureTest {
 
             String quit = bob.readUntil(" QUIT ", WAIT);
             assertThat(quit).startsWith(":alice!alice@hidden.invalid QUIT ");
+            // The server closes alice's connection only after the departure is recorded.
+            alice.awaitClose(WAIT);
             bob.send("WHOWAS alice");
             List<String> whowas = bob.readThroughPong(WAIT);
             assertThat(whowas)

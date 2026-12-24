@@ -31,6 +31,7 @@ import net.jircd.core.session.ClientSession;
 import net.jircd.core.session.RateLimitBucket;
 import net.jircd.core.session.SessionWriter;
 import net.jircd.core.session.TagRenderer;
+import net.jircd.protocol.MalformedMessageException;
 import net.jircd.protocol.MessageParser;
 import org.junit.jupiter.api.Test;
 
@@ -42,7 +43,7 @@ import org.junit.jupiter.api.Test;
 class DepartureIdentityFailureTest {
 
     @Test
-    void partWithAnErrorFromHostnameDisplayKeepsMembershipAndPrivileges() throws Exception {
+    void partWithAnErrorFromHostnameDisplayKeepsMembershipAndPrivileges() {
         try (Fixture f = new Fixture()) {
 
             assertThatThrownBy(() -> f.part.handle(f.bob, MessageParser.parse("PART #c :bye")))
@@ -53,7 +54,7 @@ class DepartureIdentityFailureTest {
     }
 
     @Test
-    void kickWithAnErrorFromHostnameDisplayKeepsTargetAndPrivileges() throws Exception {
+    void kickWithAnErrorFromHostnameDisplayKeepsTargetAndPrivileges() {
         try (Fixture f = new Fixture()) {
 
             assertThatThrownBy(
@@ -89,7 +90,8 @@ class DepartureIdentityFailureTest {
     }
 
     @Test
-    void partWithFailingHostnameDisplayLeavesUnderThePlaceholder() throws Exception {
+    void partWithFailingHostnameDisplayLeavesUnderThePlaceholder()
+            throws MalformedMessageException {
         try (Fixture f = new Fixture()) {
             f.hostname.error = false;
 
@@ -101,7 +103,7 @@ class DepartureIdentityFailureTest {
     }
 
     @Test
-    void kickWithFailingHostnameDisplayKicksUnderThePlaceholder() throws Exception {
+    void kickWithFailingHostnameDisplayKicksUnderThePlaceholder() throws MalformedMessageException {
         try (Fixture f = new Fixture()) {
             f.hostname.error = false;
 
