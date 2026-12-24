@@ -46,11 +46,11 @@ This guarantees for every such extension: the text is never longer (in character
 
 **Blank result**: if the final text differs from the input and is blank (`String.isBlank`), core delivers nothing and answers `412` when errors are reported. Unchanged text is never subjected to this.
 
-**Order**: with more than one such flag active, apply them by ascending flag letter, then extension id, each to the previous result, each checked against its own input. `Channel.activeModes` has no order of its own. One such flag exists today.
+**Order**: with more than one such flag active, apply them by ascending flag letter (registration rejects a letter already taken), each to the previous result, each checked against its own input. `Channel.activeModes` has no order of its own. One such flag exists today.
 
 ## 5. A transformation that fails
 
-**Decision**: fail open. A `RuntimeException`, `LinkageError`, `null` or a result that is not deletion-only leaves that step's input in place, and the remaining flags still apply. The first failure of an extension since it was last enabled is logged at `WARN`, without the text; later ones at `DEBUG`, so a flood cannot flood the log. `Error`s other than `LinkageError` propagate.
+**Decision**: fail open. A `RuntimeException`, `LinkageError`, `null` or a result that is not deletion-only leaves that step's input in place, and the remaining flags still apply. The first failure of an extension since it was last enabled is logged at `WARN`, without the text; later ones at `DEBUG`, so a flood cannot flood the log. Any other `Error` is not an extension failure and propagates, as for the server's other extension calls. It ends that connection; #209 covers the cleanup that follows.
 
 **Rationale**: the flag is a cosmetic filter, not an access control. A bug that lets some colour through is visible and harmless; one that swallows every message silences the channel.
 

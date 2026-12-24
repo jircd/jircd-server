@@ -30,7 +30,7 @@ A channel operator sets `+c`. From then on, a `PRIVMSG` or `NOTICE` to the chann
 **Acceptance Scenarios**:
 
 1. **Given** a `+c` channel, **When** a member sends a `PRIVMSG` or `NOTICE` containing formatting codes, **Then** the others receive the text without the codes and their colour values, and the sender gets no notice about it.
-2. **Given** a `+c` channel, **When** a member sends plain text, including non-ASCII text and trailing spaces, **Then** it arrives byte for byte.
+2. **Given** a `+c` channel, **When** a member sends plain text, including non-ASCII text and trailing spaces, **Then** `+c` changes nothing in it (the existing outbound line limit, which can shorten a long message once the sender prefix is added, still applies as on any channel).
 3. **Given** a `+c` channel, **When** a member sends a `/me` action containing formatting, **Then** it arrives as an action with plain text.
 4. **Given** a `+c` channel, **When** nothing but whitespace would be left after stripping, **Then** nobody receives anything; a `PRIVMSG` gets `412` and a `NOTICE` gets no reply.
 5. **Given** a `+c` channel, **When** an operator or voiced member sends formatted text, **Then** it is stripped like anyone else's.
@@ -71,7 +71,7 @@ An administrator enables or disables the feature without restarting the server, 
 - **FR-001**: The server MUST offer a channel flag `c`, set and unset by channel operators with `MODE`, shown by `MODE #chan`, and off on a new channel.
 - **FR-002**: While `c` is set, the text of a `PRIVMSG` or `NOTICE` to the channel MUST be delivered with every byte `0x02`, `0x03`, `0x04`, `0x07`, `0x0F`, `0x11`, `0x16`, `0x1B`, `0x1D`, `0x1E` and `0x1F` removed.
 - **FR-003**: Colour values MUST be removed with their code, reading the text once from left to right. After `0x03`: one or two digits, then optionally a comma and one or two digits, only if a digit follows the comma. After `0x04`: exactly six hexadecimal digits, then optionally a comma and six hexadecimal digits. Otherwise only the code is removed.
-- **FR-004**: All other text MUST be unchanged, including trailing spaces and the CTCP framing byte `0x01`.
+- **FR-004**: All other text MUST be unchanged, including trailing spaces and the CTCP framing byte `0x01`. This is about what `+c` changes: the existing outbound line limit, which can shorten a long message once the sender prefix is added, still applies as on any channel.
 - **FR-005**: If stripping removed something and only whitespace is left, the message MUST reach nobody: `412 ERR_NOTEXTTOSEND` for `PRIVMSG`, no reply for `NOTICE`.
 - **FR-006**: Every copy of a delivered message, the sender's echo included, MUST carry the stripped text. The sender gets no notice that codes were removed.
 - **FR-007**: No member privilege exempts a sender.
@@ -80,15 +80,15 @@ An administrator enables or disables the feature without restarting the server, 
 - **FR-010**: The feature MUST be an optional server extension that administrators enable and disable like the others, off unless the configuration enables it. The server core MUST NOT know which codes are stripped (001 FR-043).
 - **FR-011**: `004` and the `CHANMODES` token of `005` MUST list `c` exactly while the feature is enabled, as 001 FR-055 already requires for extension flags.
 - **FR-012**: Disabling the feature MUST leave the flag stored but without effect and not shown; enabling it again MUST bring it back into effect for channels that still exist. A reload that leaves it enabled MUST change nothing.
-- **FR-013**: If stripping fails unexpectedly, the original text MUST be delivered, the failure logged without the message text, and the server and connection MUST keep working.
+- **FR-013**: If stripping throws a `RuntimeException` or `LinkageError`, returns `null` or returns a result that is more than deletions, the original text MUST be delivered, the failure logged without the message text, and the server and connection MUST keep working. Any other `Error` is not an extension failure and propagates, as for the server's other extension calls.
 - **FR-014**: Documentation MUST describe the mode, how to enable it, what it does not cover, and what disabling it does to channels that have it set.
 
 ## Success Criteria *(mandatory)*
 
 ### Measurable Outcomes
 
-- **SC-001**: For each of the eleven codes, 100% of channel messages containing it arrive without it on a `+c` channel and unchanged on a channel without `+c`.
-- **SC-002**: 100% of messages without formatting codes arrive byte for byte on a `+c` channel.
+- **SC-001**: For each of the eleven codes, 100% of channel messages containing it that still have text after stripping arrive without it on a `+c` channel and unchanged on a channel without `+c`. Messages left with only whitespace follow FR-005.
+- **SC-002**: 100% of messages without formatting codes are left byte for byte as they were by `+c`; the existing outbound line limit, which can shorten a long message once the sender prefix is added, still applies as on any channel.
 - **SC-003**: Stripping a maximum-length message costs under 5 microseconds at the median, and channels without `+c` show no regression beyond the project's 10% limit on message delivery.
 - **SC-004**: An administrator can switch the feature on and off on a running server with no disconnections.
 

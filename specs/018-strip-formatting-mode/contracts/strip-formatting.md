@@ -31,9 +31,10 @@ What is removed is listed in [data-model.md](../data-model.md): eleven bytes, wi
 
 - `ServerExtension.transformChannelMessage(ChannelMode mode, String text)`: default returns `text`. Called only for a flag the extension contributes, that gates `SEND` and is set on the target channel, while the extension is enabled. Must be thread-safe, fast, non-blocking and safe after `stop()`, and must not keep the text.
   - The result may only remove code points from `text`; return `text` itself when nothing is removed.
-  - A throw, `null` or any other result is ignored: the text stays as it was.
+  - A `RuntimeException`, a `LinkageError`, `null` or a result that is more than deletions is ignored: the text stays as it was. Any other `Error` is not treated as an extension failure and propagates, as for the server's other extension calls.
   - Core delivers nothing if the changed text is blank.
-  - Several flags apply in flag-letter order, then extension id.
+  - Several flags apply in flag-letter order.
+- `ExtensionRegistry.register`: a channel mode letter names one mode. An extension that contributes a letter core or an already registered extension has is rejected with `IllegalArgumentException`, naming the letter and both owners. At startup discovery logs a warning and skips it.
 - `MessageDelivery.authorize(sender, target, body, reportErrors)`: transforms `body`; deliver `AuthorizedTarget.body()`. The three-argument form is for messages without text; `deliver` throws `IllegalArgumentException` for a channel message whose body is not the authorized one.
 
 The second point is a behaviour change for existing callers of the three-argument form that deliver text to a channel. The project is unreleased; the PR body gives the migration.
