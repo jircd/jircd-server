@@ -368,11 +368,10 @@ enforced at channel-creation time, not left to callers).
   the two core flags, an extension-contributed flag is only recognized
   while its owning extension is `ENABLED`; a channel's `activeModes` MUST
   NOT contain a flag whose defining extension is currently disabled.
-  Exactly what happens to a channel that already had such a flag set at
-  the moment its extension is disabled is unresolved in this release,
-  since no extension contributes a mode yet — to be settled when the
-  first one (e.g., a future account module's registered-channel flag)
-  actually exists.
+  A channel that already had such a flag set when its extension is
+  disabled keeps it stored, without effect and not shown, until the
+  extension is enabled again. The first such flag is `+c`
+  (018-strip-formatting-mode).
 
 **Lifecycle**: created on first JOIN → members join/part → removed when
 membership reaches zero (no persistence across recreation, per above).
@@ -672,7 +671,7 @@ extension-provided behavior (FR-020).
 | `state` | enum: `ENABLED`, `DISABLED`, `FAILED` | `FAILED` = failed to start/errored at runtime without affecting other extensions (FR-020). |
 | `providedCapability` | `Capability` name, 0..1 | Present only for `CapabilityExtension`; absent for `ServerExtension` (e.g., cloak, admin). |
 | `extensionPoint` | string, 0..1 | Set only for extensions that supply a value or decision core code consumes rather than just adding a capability (e.g., `cloak` claims `hostname-display`). `null` for extensions with no such claim. `connection-admission` (FR-066, research.md "Connection-admission extension point") is a second recognized point — unclaimed by any extension in this release, since the future "G-line"-style connection-blocking extension it's reserved for isn't built yet; `jircd-core` still calls out to it on every accepted connection, always permitting the connection through while nothing claims it, the same default-permissive fallback `hostname-display` has when `cloak` is disabled. |
-| `contributedChannelModes` | set of `ChannelMode`, 0..* | `ServerExtension`-only (research.md "Channel/user mode extensibility"). Empty for every extension in this release — no extension contributes a mode yet — but the field exists now so a future one (e.g., a registered-channel flag) is an extension change, not a `Channel`/`ChannelMode` data-model change. Unlike `extensionPoint`, this isn't exclusive single-owner claim: multiple extensions may each contribute different flags, only conflicting if two claim the same `flag` character (`ChannelMode` validation rules). |
+| `contributedChannelModes` | set of `ChannelMode`, 0..* | `ServerExtension`-only (research.md "Channel/user mode extensibility"). Only `strip-formatting` contributes one (`c`, 018-strip-formatting-mode). The field makes a further one (e.g., a registered-channel flag) an extension change, not a `Channel`/`ChannelMode` data-model change. Unlike `extensionPoint`, this isn't exclusive single-owner claim: multiple extensions may each contribute different flags, only conflicting if two claim the same `flag` character (`ChannelMode` validation rules); registration rejects the later one, as it does a core letter. |
 | `contributedUserModes` | set of `UserMode`, 0..* | `ServerExtension`-only, the `UserMode` counterpart to `contributedChannelModes` (FR-044, research.md "User mode: `operator`"). Empty for every extension in this release — only `CORE`'s `operator` flag exists — but the field exists now so a future extension-contributed user-mode flag is an extension change, not a `ClientSession`/`UserMode` data-model change. Same non-exclusive-claim behavior as `contributedChannelModes`; conflicts only if two claim the same `flag` character within the `UserMode` namespace (independent of `ChannelMode`'s namespace, `UserMode` validation rules). |
 
 **Validation rules**: A transition to `DISABLED` or back to `ENABLED` MUST
@@ -798,7 +797,7 @@ ClientSession *---* Channel           (via channelMemberships / members)
 Channel        1---* ClientSession    (via operators, subset of members)
 Channel        1---* ClientSession    (via voiced, subset of members, independent of operators)
 Channel        *---* ChannelMode      (activeModes)
-ServerExtension 0---* ChannelMode     (optionally contributed; 0 in this release)
+ServerExtension 0---* ChannelMode     (optionally contributed; `c` by strip-formatting)
 ClientSession  *---* UserMode         (userModes; tracks administratorPrivilege
                                         exactly, FR-044)
 ServerExtension 0---* UserMode        (optionally contributed; 0 in this release)

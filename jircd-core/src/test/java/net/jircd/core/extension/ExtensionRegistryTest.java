@@ -212,6 +212,50 @@ class ExtensionRegistryTest {
     }
 
     @Test
+    void aChannelModeLetterAnotherExtensionContributesIsRejected() {
+        ExtensionRegistry registry = newRegistry();
+        registry.register(
+                new TransformingExtension(
+                        "first-owner", (m, t) -> t, sendFlag('X', "first-owner")));
+        FakeServerExtension second =
+                new TransformingExtension(
+                        "second-owner", (m, t) -> t, sendFlag('X', "second-owner"));
+
+        assertThatThrownBy(() -> registry.register(second))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("mode X")
+                .hasMessageContaining("first-owner")
+                .hasMessageContaining("second-owner");
+        assertThat(registry.find("second-owner")).isEmpty();
+        assertThat(registry.stateOf("second-owner")).isNull();
+    }
+
+    @Test
+    void aCoreChannelModeLetterIsRejected() {
+        ExtensionRegistry registry = newRegistry();
+        FakeServerExtension extension =
+                new TransformingExtension("taker", (m, t) -> t, sendFlag('m', "taker"));
+
+        assertThatThrownBy(() -> registry.register(extension))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("mode m")
+                .hasMessageContaining("taker")
+                .hasMessageContaining("core");
+        assertThat(registry.find("taker")).isEmpty();
+    }
+
+    @Test
+    void registeringTheSameExtensionAgainKeepsItsChannelModes() {
+        ExtensionRegistry registry = newRegistry();
+        FakeServerExtension extension =
+                new TransformingExtension("owner", (m, t) -> t, sendFlag('X', "owner"));
+        registry.register(extension);
+        registry.register(extension);
+
+        assertThat(registry.all()).containsExactly(extension);
+    }
+
+    @Test
     void supportedFeaturesListsContributedFlagsOnlyWhileTheirExtensionIsEnabled() {
         ExtensionRegistry registry = newRegistry();
         FakeServerExtension extension =
@@ -386,15 +430,17 @@ class ExtensionRegistryTest {
     }
 
     @Test
-    void severalFlagsApplyByLetterThenIdAndAFailureDoesNotStopTheOthers() {
+    void severalFlagsApplyByLetterAndAFailureDoesNotStopTheOthers() {
         ExtensionRegistry registry = newRegistry();
         ChannelMode first = sendFlag('a', "zed");
-        ChannelMode second = sendFlag('b', "alpha");
-        ChannelMode third = sendFlag('b', "beta");
+        ChannelMode second = sendFlag('d', "alpha");
+        ChannelMode third = sendFlag('f', "beta");
         List<String> order = new ArrayList<>();
-        enable(registry, new TransformingExtension("beta", record(order, "beta", "3"), third));
-        enable(registry, new TransformingExtension("alpha", record(order, "alpha", "2"), second));
-        enable(registry, new TransformingExtension("zed", record(order, "zed", "1"), first));
+        enable(registry, new TransformingExtension("beta", recording(order, "beta", "3"), third));
+        enable(
+                registry,
+                new TransformingExtension("alpha", recording(order, "alpha", "2"), second));
+        enable(registry, new TransformingExtension("zed", recording(order, "zed", "1"), first));
 
         assertThat(registry.transformChannelMessage(Set.of(third, second, first), "x123"))
                 .isEqualTo("x");
@@ -402,7 +448,7 @@ class ExtensionRegistryTest {
 
         ExtensionRegistry failing = newRegistry();
         ChannelMode broken = sendFlag('a', "broken");
-        ChannelMode working = sendFlag('b', "working");
+        ChannelMode working = sendFlag('d', "working");
         enable(failing, new TransformingExtension("broken", (m, t) -> t + "!", broken));
         enable(
                 failing,
@@ -410,7 +456,7 @@ class ExtensionRegistryTest {
         assertThat(failing.transformChannelMessage(Set.of(broken, working), "x1")).isEqualTo("x");
     }
 
-    private static BiFunction<ChannelMode, String, String> record(
+    private static BiFunction<ChannelMode, String, String> recording(
             List<String> order, String name, String removed) {
         return (mode, text) -> {
             order.add(name);

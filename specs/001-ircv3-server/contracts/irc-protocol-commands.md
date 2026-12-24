@@ -512,9 +512,10 @@ was previously missing and needed its own definition (FR-048).
   FR-043 requires the `MODE` mechanism itself to support an optional
   server extension contributing additional `BOOLEAN` flags later
   (research.md "Channel/user mode extensibility", data-model.md
-  `ChannelMode`) without a core protocol change — no extension does so in
-  this release; every `BOOLEAN` flag implemented so far, `invite-only`
-  included, turned out to be `CORE`-defined instead (research.md
+  `ChannelMode`) without a core protocol change — the first is `+c` from the
+  `strip-formatting` extension (018-strip-formatting-mode); every other
+  `BOOLEAN` flag implemented so far, `invite-only` included, turned out
+  to be `CORE`-defined instead (research.md
   "Channel invitations" — "Core vs. extension, revisited"). `VALUE`-kind
   flags (channel-key, user-limit) remain a narrower promise: cataloged
   below, but `Channel`'s shape can't hold one yet, so adding one is a

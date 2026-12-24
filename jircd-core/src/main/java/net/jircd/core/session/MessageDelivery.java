@@ -228,14 +228,14 @@ public final class MessageDelivery {
             throw new IllegalArgumentException(
                     "The authorization was issued for another sender, target or delivery service");
         }
+        if (target.startsWith("#") && !Objects.equals(body, authorized.body)) {
+            throw new IllegalArgumentException(
+                    "A channel message must carry the body that was authorized");
+        }
         if (authorized.isEmpty()) {
             // Nothing was authorized, so there is nothing to copy to the sender either.
             OutboundMessage unsent = OutboundMessage.now("", command, target, body);
             return new Delivery(unsent, RequestContext.of(0, Map.of()), Map.of());
-        }
-        if (target.startsWith("#") && !Objects.equals(body, authorized.body)) {
-            throw new IllegalArgumentException(
-                    "A channel message must carry the body that was authorized");
         }
         // One coherent view: a disable between two separate reads could pair the old snapshot with
         // the sender's newly pruned set and skip hooks the sender had negotiated.

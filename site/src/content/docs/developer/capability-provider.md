@@ -23,7 +23,9 @@ Hooks must be pure, nonblocking, and thread-safe. Treat results as untrusted: an
 
 A [`ServerExtension`](/api/net/jircd/core/extension/ServerExtension.html) that contributes a channel flag gating `SEND` can override `transformChannelMessage(mode, text)`. Core calls it after the send gates, only for the extension's own flag set on the target channel and only while the extension is enabled. The method must be thread-safe, fast, non-blocking and safe after `stop()`, and must not keep the text.
 
-The result may only remove code points from `text` (return `text` itself when nothing is removed), so line limits keep holding and nothing the sender did not send can appear. A throw, `null` or any other result is ignored and logged without the text: the text stays as it was. Core delivers nothing if the changed text is blank. Several flags apply in flag-letter order, then extension id, each to the previous result.
+A channel mode letter names one mode. Registration rejects an extension that contributes a letter core or an already registered extension has; at startup the server logs a warning and skips it.
+
+The result may only remove code points from `text` (return `text` itself when nothing is removed), so line limits keep holding and nothing the sender did not send can appear. A `RuntimeException`, a `LinkageError`, `null` or a result that is more than deletions is ignored and logged without the text: the text stays as it was. Any other `Error` is not treated as an extension failure and propagates, as for the server's other extension calls. Core delivers nothing if the changed text is blank. Several flags apply in flag-letter order, each to the previous result.
 
 ## Runtime changes
 

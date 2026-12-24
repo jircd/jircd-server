@@ -18,6 +18,7 @@ package net.jircd.core.extension;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -260,12 +261,25 @@ public final class ExtensionRegistry {
     /**
      * Registers an already-instantiated extension (used by discovery and by tests).
      *
-     * @throws IllegalArgumentException if the extension contributes a LIST channel mode; mask-list
-     *     storage and handling are currently defined only for core modes
+     * @throws IllegalArgumentException if the extension contributes a LIST channel mode (mask-list
+     *     storage and handling are currently defined only for core modes), or a channel mode letter
+     *     that core or an already registered extension has
      */
     public void register(Extension extension) {
         if (extension instanceof ServerExtension serverExtension) {
+            Map<Character, String> letterOwners = channelModeOwnersBesides(extension.id());
             for (ChannelMode mode : serverExtension.contributedChannelModes()) {
+                String owner =
+                        letterOwners.putIfAbsent(mode.flag(), "extension '" + extension.id() + "'");
+                if (owner != null) {
+                    throw new IllegalArgumentException(
+                            "Extension '"
+                                    + extension.id()
+                                    + "' cannot contribute channel mode "
+                                    + mode.flag()
+                                    + ": it belongs to "
+                                    + owner);
+                }
                 if (mode.kind() == ChannelMode.Kind.LIST) {
                     throw new IllegalArgumentException(
                             "Extension '"
@@ -289,6 +303,19 @@ public final class ExtensionRegistry {
                 return Set.copyOf(grown);
             });
         }
+    }
+
+    /** Who has each channel mode letter, leaving out {@code id} so it can register again. */
+    private Map<Character, String> channelModeOwnersBesides(String id) {
+        Map<Character, String> owners = new HashMap<>();
+        CoreChannelModes.ALL.forEach(mode -> owners.put(mode.flag(), "core"));
+        for (Entry entry : byId.values()) {
+            if (entry.extension instanceof ServerExtension other && !other.id().equals(id)) {
+                other.contributedChannelModes()
+                        .forEach(mode -> owners.put(mode.flag(), "extension '" + other.id() + "'"));
+            }
+        }
+        return owners;
     }
 
     /** A capability provider's offered name, or {@code null} for a server extension. */
@@ -321,7 +348,7 @@ public final class ExtensionRegistry {
         ServiceLoader.load(ServerExtension.class, classLoader).forEach(this::registerDiscovered);
     }
 
-    /** A duplicate id is reported and skipped; it must not hide the extensions after it. */
+    /** A rejected extension is reported and skipped; it must not hide the extensions after it. */
     private void registerDiscovered(Extension extension) {
         try {
             register(extension);
@@ -1228,9 +1255,7 @@ public final class ExtensionRegistry {
             }
         }
         if (flags == null) return text;
-        flags.sort(
-                Comparator.comparingInt((ChannelMode mode) -> mode.flag())
-                        .thenComparing(ChannelMode::definedBy));
+        flags.sort(Comparator.comparingInt(ChannelMode::flag));
         String result = text;
         for (ChannelMode mode : flags) {
             result = transformedBy(mode, result);

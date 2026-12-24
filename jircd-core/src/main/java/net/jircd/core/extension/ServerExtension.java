@@ -39,7 +39,8 @@ public interface ServerExtension extends Extension {
     /**
      * {@code BOOLEAN}-kind channel-mode flags this extension contributes. Empty by default. LIST
      * contributions are rejected by {@link ExtensionRegistry#register} because only core list modes
-     * have storage and command handling.
+     * have storage and command handling. A letter names one mode: {@code register} also rejects a
+     * letter that core or an already registered extension has.
      */
     default Set<ChannelMode> contributedChannelModes() {
         return Set.of();
@@ -59,9 +60,11 @@ public interface ServerExtension extends Extension {
      * {@link #stop()} (a disable may race a message), and must not keep the text.
      *
      * <p>The result may only remove code points from {@code text}; return {@code text} itself when
-     * nothing is removed. A throw, {@code null} or any other result is ignored and the text stays
-     * as it was. Core delivers nothing if the changed text is blank. With several such flags set,
-     * they apply in flag-letter order, then extension id, each to the previous result.
+     * nothing is removed. A {@link RuntimeException}, a {@link LinkageError}, {@code null} or a
+     * result that is more than deletions is ignored and the text stays as it was. Any other {@link
+     * Error} is not treated as an extension failure and propagates, as for the server's other
+     * extension calls. Core delivers nothing if the changed text is blank. With several such flags
+     * set, they apply in flag-letter order, each to the previous result.
      *
      * @param mode the flag that is set on the target channel
      * @param text the sender's text, or the result of the flags applied before this one

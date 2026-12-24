@@ -188,7 +188,7 @@ class MessageDeliveryTest {
         ClientSession mallory = user("mallory");
         join(alice, "#c");
         join(bob, "#c");
-        MessageDelivery.AuthorizedTarget forChannel = delivery.authorize(alice, "#c", true);
+        MessageDelivery.AuthorizedTarget forChannel = delivery.authorize(alice, "#c", "hi", true);
 
         org.assertj.core.api.Assertions.assertThatThrownBy(() ->
                         delivery.deliver(
@@ -229,7 +229,7 @@ class MessageDeliveryTest {
         ClientSession alice = user("alice");
         ClientSession bob = user("bob");
         MessageDelivery.AuthorizedTarget denied =
-                delivery.authorize(alice, "#does-not-exist", false);
+                delivery.authorize(alice, "#does-not-exist", "hi", false);
 
         MessageDelivery.Delivery sent =
                 delivery.deliver(
@@ -238,6 +238,25 @@ class MessageDeliveryTest {
         assertThat(denied).isEmpty();
         assertThat(sent.recipients()).isEmpty();
         assertThat(received(bob)).isEmpty();
+    }
+
+    @Test
+    void aFailedAuthorizationStillRefusesAnotherChannelBody() {
+        ClientSession alice = user("alice");
+        MessageDelivery.AuthorizedTarget denied =
+                delivery.authorize(alice, "#does-not-exist", "hi", false);
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() ->
+                        delivery.deliver(
+                                alice,
+                                "PRIVMSG",
+                                "#does-not-exist",
+                                "other",
+                                Map.of(),
+                                denied,
+                                r -> true))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("body");
     }
 
     // --- contributed channel message transformation (spec 018) ---
