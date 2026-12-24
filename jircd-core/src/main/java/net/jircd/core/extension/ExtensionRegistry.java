@@ -17,6 +17,7 @@ package net.jircd.core.extension;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -29,6 +30,7 @@ import java.util.TreeSet;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ThreadFactory;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.BiConsumer;
@@ -49,6 +51,8 @@ import net.jircd.core.extension.capability.RuntimeSnapshot;
 import net.jircd.core.session.ChannelMode;
 import net.jircd.core.session.ClientSession;
 import net.jircd.core.session.CommittedEvents;
+import net.jircd.core.session.CoreChannelModes;
+import net.jircd.core.session.GateAction;
 import net.jircd.core.session.UserMode;
 import net.jircd.core.session.command.CommandHandler;
 import net.jircd.protocol.CapabilityName;
@@ -57,6 +61,7 @@ import net.jircd.protocol.Command;
 import net.jircd.protocol.MessageSerializer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.event.Level;
 
 /**
  * Discovers, tracks, and hot-toggles every {@link CapabilityExtension} and {@link ServerExtension}
@@ -80,6 +85,11 @@ public final class ExtensionRegistry {
     private static final class Entry {
         final Extension extension;
         volatile Extension.State state = Extension.State.DISABLED;
+
+        /**
+         * Whether a failed message transformation was already warned about since the last enable.
+         */
+        final AtomicBoolean transformFaultWarned = new AtomicBoolean();
 
         /** A FAILED provider whose cleanup did not finish; a later {@code disable} retries it. */
         volatile boolean cleanupPending;
@@ -402,6 +412,7 @@ public final class ExtensionRegistry {
         try {
             entry.extension.start(serverContext);
             if (entry.extension instanceof CapabilityExtension capability) publish(capability);
+            entry.transformFaultWarned.set(false);
             entry.state = Extension.State.ENABLED;
             entry.cleanupPending = false;
             if (point != null) {
@@ -1202,8 +1213,80 @@ public final class ExtensionRegistry {
         return capabilityRuntime.snapshot().offeredNames().stream().map(Capability::new).toList();
     }
 
+    /**
+     * The channel message text after every contributed {@code SEND} flag in {@code activeModes} was
+     * offered to the enabled extension that contributes it. Returns {@code text} itself, without
+     * reading the registry, when no such flag is active.
+     */
+    public String transformChannelMessage(Collection<ChannelMode> activeModes, String text) {
+        List<ChannelMode> flags = null;
+        for (ChannelMode mode : activeModes) {
+            if (!ChannelMode.CORE.equals(mode.definedBy())
+                    && mode.gates().contains(GateAction.SEND)) {
+                if (flags == null) flags = new ArrayList<>(1);
+                flags.add(mode);
+            }
+        }
+        if (flags == null) return text;
+        flags.sort(
+                Comparator.comparingInt((ChannelMode mode) -> mode.flag())
+                        .thenComparing(ChannelMode::definedBy));
+        String result = text;
+        for (ChannelMode mode : flags) {
+            result = transformedBy(mode, result);
+        }
+        return result;
+    }
+
+    /** One flag's step. A fault keeps {@code text}: the flag filters, it does not guard access. */
+    private String transformedBy(ChannelMode mode, String text) {
+        Entry entry = byId.get(mode.definedBy());
+        if (entry == null
+                || entry.state != Extension.State.ENABLED
+                || !(entry.extension instanceof ServerExtension extension)) {
+            return text;
+        }
+        String fault;
+        try {
+            if (!extension.contributedChannelModes().contains(mode)) return text;
+            String result = extension.transformChannelMessage(mode, text);
+            if (result != null && (text.equals(result) || onlyDeletes(text, result))) return result;
+            fault = result == null ? "returned null" : "returned more than deletions";
+        } catch (RuntimeException | LinkageError e) {
+            // The exception's message could quote the text, so only its type is logged.
+            fault = "threw " + e.getClass().getName();
+        }
+        Level level =
+                entry.transformFaultWarned.compareAndSet(false, true) ? Level.WARN : Level.DEBUG;
+        LOG.atLevel(level)
+                .log(
+                        "Extension '{}' could not transform a message for channel mode {}: it {}",
+                        mode.definedBy(),
+                        mode.flag(),
+                        fault);
+        return text;
+    }
+
+    /** Whether {@code result} is {@code input} with zero or more code points removed. */
+    private static boolean onlyDeletes(String input, String result) {
+        int from = 0;
+        for (int at = 0; at < result.length(); at += Character.charCount(result.codePointAt(at))) {
+            int wanted = result.codePointAt(at);
+            while (from < input.length() && input.codePointAt(from) != wanted) {
+                from += Character.charCount(input.codePointAt(from));
+            }
+            if (from >= input.length()) return false;
+            from += Character.charCount(wanted);
+        }
+        return true;
+    }
+
+    /**
+     * The {@code 005} advertisement. {@code CHANMODES} is derived from the flags recognized right
+     * now, the source {@code 004} uses too, so enabling and disabling need not refresh anything.
+     */
     public SupportedFeatures supportedFeatures() {
-        return supportedFeatures;
+        return supportedFeatures.withChanModes(recognizedChannelModes(CoreChannelModes.ALL));
     }
 
     /**

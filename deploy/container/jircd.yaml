@@ -46,6 +46,7 @@ listeners:
 operRequireTls: true
 # server-extensions:
 #   admin: enabled
+#   strip-formatting: enabled   # channel mode +c: strip formatting codes from messages
 # administratorCredentials:
 #   - username: admin
 #     hashedPassword: "$argon2id$v=19$m=...,t=...,p=...$..."

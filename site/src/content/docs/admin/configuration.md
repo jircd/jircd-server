@@ -75,6 +75,7 @@ capabilities:
 server-extensions:
   admin: enabled
   cloak: disabled
+  strip-formatting: enabled
 ```
 
 Each entry is `enabled` or `disabled`; anything else is an error, and so is an unknown id. Nothing is on unless listed.
@@ -82,9 +83,11 @@ Each entry is `enabled` or `disabled`; anything else is an error, and so is an u
 | Section | Ids |
 | --- | --- |
 | `capabilities` | `message-tags`, `server-time`, `echo-message`, `away-notify`, `batch`, `multi-prefix`, `userhost-in-names` |
-| `server-extensions` | `cloak`, `admin` |
+| `server-extensions` | `cloak`, `admin`, `strip-formatting` |
 
 An id under the wrong section is an error. A reload enables and disables providers to match the file. The `admin` extension provides `OPER` and `REHASH`; see [Generating an administrator credential](admin-credentials.md). A user-facing list of what each capability does is in the User Guide.
+
+`strip-formatting` offers [channel mode `+c`](../user/channel-modes.md#strip-formatting-c). Disabling it keeps `+c` stored on channels but without effect; enabling it again puts it back into effect for channels that still exist. To disable it on a running server, set it to `disabled`: a reload leaves a server extension whose line was deleted as it was.
 
 ## Operators
 

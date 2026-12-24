@@ -49,4 +49,25 @@ public interface ServerExtension extends Extension {
     default Set<UserMode> contributedUserModes() {
         return Set.of();
     }
+
+    /**
+     * Rewrites the text of a {@code PRIVMSG} or {@code NOTICE} to a channel that has {@code mode}
+     * set. Called only for a flag this extension contributes that gates {@code SEND}, after the
+     * sender passed the send gates, while the extension is enabled. The default keeps the text.
+     *
+     * <p>Implementations must be thread-safe, fast and non-blocking, must be safe to call after
+     * {@link #stop()} (a disable may race a message), and must not keep the text.
+     *
+     * <p>The result may only remove code points from {@code text}; return {@code text} itself when
+     * nothing is removed. A throw, {@code null} or any other result is ignored and the text stays
+     * as it was. Core delivers nothing if the changed text is blank. With several such flags set,
+     * they apply in flag-letter order, then extension id, each to the previous result.
+     *
+     * @param mode the flag that is set on the target channel
+     * @param text the sender's text, or the result of the flags applied before this one
+     * @return the text to deliver
+     */
+    default String transformChannelMessage(ChannelMode mode, String text) {
+        return text;
+    }
 }

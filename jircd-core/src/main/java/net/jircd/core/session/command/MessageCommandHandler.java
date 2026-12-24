@@ -80,7 +80,8 @@ public final class MessageCommandHandler implements CommandHandler {
             return;
         }
 
-        MessageDelivery.AuthorizedTarget recipients = delivery.authorize(session, target, !notice);
+        MessageDelivery.AuthorizedTarget recipients =
+                delivery.authorize(session, target, body, !notice);
         if (recipients.isEmpty()) {
             return;
         }
@@ -102,6 +103,12 @@ public final class MessageCommandHandler implements CommandHandler {
         // providers that forward them; CapabilityTagRenderer merges the selected ones into the
         // per-recipient rendered map alongside server-contributed ones (msgid/time).
         delivery.deliver(
-                session, commandName, target, body, message.tags(), recipients, recipient -> true);
+                session,
+                commandName,
+                target,
+                recipients.body(),
+                message.tags(),
+                recipients,
+                recipient -> true);
     }
 }

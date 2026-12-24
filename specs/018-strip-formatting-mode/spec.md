@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-23
 
-**Status**: Approved
+**Status**: Implemented
 
 **Input**: [Issue #122](https://github.com/jircd/jircd-server/issues/122): a channel mode `+c` for IRC formatting codes. The issue proposes refusing such messages; the maintainer decided to strip the codes instead.
 

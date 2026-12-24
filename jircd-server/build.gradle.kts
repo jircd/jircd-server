@@ -29,6 +29,7 @@ dependencies {
     runtimeOnly(project(":jircd-capabilities:multi-prefix"))
     runtimeOnly(project(":jircd-capabilities:userhost-in-names"))
     runtimeOnly(project(":jircd-server-extensions:cloak"))
+    runtimeOnly(project(":jircd-server-extensions:strip-formatting"))
     runtimeOnly(project(":jircd-server-extensions:admin"))
 }
 

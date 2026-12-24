@@ -92,16 +92,24 @@ public final class MessageDelivery {
         private final ClientSession sender;
         private final String target;
         private final Set<ClientSession> recipients;
+        private final String body;
 
         private AuthorizedTarget(
                 MessageDelivery issuer,
                 ClientSession sender,
                 String target,
-                Set<ClientSession> recipients) {
+                Set<ClientSession> recipients,
+                String body) {
+            this.body = body;
             this.issuer = issuer;
             this.sender = sender;
             this.target = target;
             this.recipients = Set.copyOf(recipients);
+        }
+
+        /** The text to deliver: what {@code authorize} was given, after any transformation. */
+        public String body() {
+            return body;
         }
 
         public boolean isEmpty() {
@@ -119,31 +127,65 @@ public final class MessageDelivery {
     }
 
     /**
-     * Resolves {@code target} into the members that may be addressed: a channel name must exist and
-     * pass the {@code SEND} gates, a nickname must be connected. Returns an empty set on failure,
-     * having already sent the appropriate error to {@code sender} when {@code reportErrors} is
-     * {@code true} ({@code NOTICE}-style silence otherwise).
+     * {@link #authorize(ClientSession, String, String, boolean)} for a message without text, such
+     * as {@code TAGMSG}. Text delivered to a channel must go through the four-argument form.
      */
     public AuthorizedTarget authorize(ClientSession sender, String target, boolean reportErrors) {
-        return new AuthorizedTarget(this, sender, target, resolve(sender, target, reportErrors));
+        return authorize(sender, target, null, reportErrors);
     }
 
-    private Set<ClientSession> resolve(ClientSession sender, String target, boolean reportErrors) {
-        if (target.startsWith("#")) {
-            var channel = channelRegistry.lookup(target);
-            if (channel.isEmpty() || !passesSendGate(channel.get(), sender)) {
+    /**
+     * Resolves {@code target} into the members that may be addressed: a channel name must exist and
+     * pass the {@code SEND} gates, a nickname must be connected. A channel message's {@code body}
+     * is then transformed by the extensions whose flags are set on the channel; deliver {@link
+     * AuthorizedTarget#body()}, not {@code body}. Returns an empty set on failure, or when the
+     * transformation left only whitespace, having already sent the appropriate error to {@code
+     * sender} when {@code reportErrors} is {@code true} ({@code NOTICE}-style silence otherwise).
+     *
+     * @param body the text, or {@code null} for a message without text
+     */
+    public AuthorizedTarget authorize(
+            ClientSession sender, String target, String body, boolean reportErrors) {
+        if (!target.startsWith("#")) {
+            return authorized(sender, target, resolveNickname(sender, target, reportErrors), body);
+        }
+        var channel = channelRegistry.lookup(target);
+        if (channel.isEmpty() || !passesSendGate(channel.get(), sender)) {
+            if (reportErrors) {
+                Replies.sendFitted(
+                        sender,
+                        serverName.get(),
+                        NumericReply.ERR_CANNOTSENDTOCHAN,
+                        List.of(target),
+                        "Cannot send to channel");
+            }
+            return authorized(sender, target, Set.of(), body);
+        }
+        String text = body;
+        if (body != null) {
+            text = extensionRegistry.transformChannelMessage(channel.get().activeModes(), body);
+            if (!text.equals(body) && text.isBlank()) {
                 if (reportErrors) {
                     Replies.sendFitted(
                             sender,
                             serverName.get(),
-                            NumericReply.ERR_CANNOTSENDTOCHAN,
-                            List.of(target),
-                            "Cannot send to channel");
+                            NumericReply.ERR_NOTEXTTOSEND,
+                            List.of(),
+                            "No text to send");
                 }
-                return Set.of();
+                return authorized(sender, target, Set.of(), text);
             }
-            return channel.get().members();
         }
+        return authorized(sender, target, channel.get().members(), text);
+    }
+
+    private AuthorizedTarget authorized(
+            ClientSession sender, String target, Set<ClientSession> recipients, String body) {
+        return new AuthorizedTarget(this, sender, target, recipients, body);
+    }
+
+    private Set<ClientSession> resolveNickname(
+            ClientSession sender, String target, boolean reportErrors) {
         var recipient = nicknameRegistry.lookup(target);
         if (recipient.isEmpty()) {
             if (reportErrors) {
@@ -167,7 +209,10 @@ public final class MessageDelivery {
      *
      * @param authorized what {@link #authorize} returned for this sender and target
      * @param clientTags the sender's tags; only those an inbound-tag hook selects are forwarded
-     * @param body the text, or {@code null} for a tag-only message
+     * @param body the text, or {@code null} for a tag-only message; for a channel it must be {@code
+     *     authorized.body()}
+     * @throws IllegalArgumentException if {@code authorized} was not issued for this sender and
+     *     target, or a channel message's body is not the authorized one
      */
     public Delivery deliver(
             ClientSession sender,
@@ -187,6 +232,10 @@ public final class MessageDelivery {
             // Nothing was authorized, so there is nothing to copy to the sender either.
             OutboundMessage unsent = OutboundMessage.now("", command, target, body);
             return new Delivery(unsent, RequestContext.of(0, Map.of()), Map.of());
+        }
+        if (target.startsWith("#") && !Objects.equals(body, authorized.body)) {
+            throw new IllegalArgumentException(
+                    "A channel message must carry the body that was authorized");
         }
         // One coherent view: a disable between two separate reads could pair the old snapshot with
         // the sender's newly pruned set and skip hooks the sender had negotiated.

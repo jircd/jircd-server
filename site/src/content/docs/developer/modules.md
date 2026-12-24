@@ -26,7 +26,7 @@ jircd-integration-tests → exercises server over sockets
 | `jircd-protocol` | IRC wire-format types. |
 | `jircd-core` | Server core and extension APIs. |
 | `jircd-capabilities:message-tags`, `server-time`, `echo-message`, `away-notify`, `batch`, `multi-prefix`, `userhost-in-names` | Separately packaged IRCv3 capability providers. |
-| `jircd-server-extensions:cloak`, `admin` | Server extensions for operational behavior. |
+| `jircd-server-extensions:cloak`, `admin`, `strip-formatting` | Server extensions for operational behavior. |
 | `jircd-server` | Application and `JircdServerApplication` entry point. |
 | `jircd-integration-tests` | End-to-end tests against the server over real sockets. |
 

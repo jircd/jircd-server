@@ -19,6 +19,12 @@ A capability module implements [`CapabilityExtension`](/api/net/jircd/core/exten
 
 Hooks must be pure, nonblocking, and thread-safe. Treat results as untrusted: an exception, `null`, or out-of-bounds result is dropped and replaced by its documented default. Core state and other providers remain unaffected. A fault withdraws the provider as `FAILED`, along with hard dependents, in the same publication used for disable and emits one `CAP DEL`. The provider remains failed until an administrator explicitly retries it with `EXTENSION ENABLE`, or a `REHASH`/`SIGHUP` changes that provider's `capabilities` entry. Changes to unrelated configuration do not retry it. Logs identify provider, hook kind, and category without exception text or client content; repeated failures are throttled per provider. A valid tag contribution dropped only because the combined size exceeds the limit does not fail a provider. Core applies enabled state and negotiation prerequisites before invoking hooks.
 
+## Rewriting channel messages (server extensions)
+
+A [`ServerExtension`](/api/net/jircd/core/extension/ServerExtension.html) that contributes a channel flag gating `SEND` can override `transformChannelMessage(mode, text)`. Core calls it after the send gates, only for the extension's own flag set on the target channel and only while the extension is enabled. The method must be thread-safe, fast, non-blocking and safe after `stop()`, and must not keep the text.
+
+The result may only remove code points from `text` (return `text` itself when nothing is removed), so line limits keep holding and nothing the sender did not send can appear. A throw, `null` or any other result is ignored and logged without the text: the text stays as it was. Core delivers nothing if the changed text is blank. Several flags apply in flag-letter order, then extension id, each to the previous result.
+
 ## Runtime changes
 
 `EXTENSION`, `REHASH`, and `SIGHUP` use one capability lifecycle. Under the administrative mutex, disabling publishes a new snapshot and removes the provider and its hard dependents from connected sessions. Clients that sent `CAP LS 302` or negotiated `cap-notify` receive `CAP DEL`; enabling sends `CAP NEW` but does not restore client negotiation. Core advertises `cap-notify` even when no provider is installed. Work prepared before a change may still be delivered afterward; newly prepared work sees the new state. Output groups choose framed or plain form at queue admission, preserving each group's closing frame. Provider `start` and `stop` run outside the mutex and must allow callbacks already in flight to overlap.
@@ -36,6 +42,7 @@ The following migration notes describe the current API. Linked names have pages 
 | `JoinCommandHandler.sendNamesReply` and `sendNamesLine` overloads without a registry | Use the overloads that take `ExtensionRegistry` first. The `sendNamesReply(..., List<String> tokens)` overload still sends rendered tokens. |
 | `SessionWriter.enqueueBatch` | [`SessionWriter.enqueueGroup`](/api/net/jircd/core/session/SessionWriter.html); framing comes from the owning provider. |
 | `MessageCommandHandler.resolveRecipients`, `deliveryTargets`, `includeSenderInFanOut` | `MessageDelivery.authorize` and `deliver`. |
+| `MessageDelivery.authorize(sender, target, reportErrors)` followed by `deliver` of channel text | `authorize(sender, target, body, reportErrors)`, then `deliver` with `AuthorizedTarget.body()`; `deliver` throws `IllegalArgumentException` for any other channel body. The three-argument form is for messages without text. |
 | Core `TagmsgCommandHandler` | The command belongs to the `message-tags` module. |
 | `ReplyBudgetCatalog.legacyCompatible()` | [`ReplyBudgetCatalog.empty()`](/api/net/jircd/core/extension/capability/ReplyBudgetCatalog.html) and provider-declared bounds. |
 | Mutating `ClientSession.negotiatedCapabilities()` | [`ClientSession.negotiatedCapabilities()`](/api/net/jircd/core/session/ClientSession.html) is an immutable snapshot; replace the set with `replaceNegotiatedCapabilities`. |
