@@ -19,6 +19,14 @@ package net.jircd.core.extension;
  * Optional capability a {@link ServerExtension} claiming the {@code hostname-display} extension
  * point (e.g. {@code cloak}, FR-031) may implement to transform a client's real hostname into the
  * obfuscated value shown to other clients.
+ *
+ * <p>If {@link #display} throws a {@code RuntimeException} or a {@code LinkageError}, or returns
+ * {@code null}, an empty string or a value with whitespace or control characters, the server shows
+ * {@code hidden.invalid}, never the real hostname. A channel with any ban then refuses the user's
+ * JOIN and messages, and no invite exception applies.
+ *
+ * <p>A longer value is first cut to 63 UTF-8 bytes; the whitespace and control character check
+ * applies to what is left.
  */
 @FunctionalInterface
 public interface HostnameDisplayExtension {

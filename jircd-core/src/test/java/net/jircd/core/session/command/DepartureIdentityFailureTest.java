@@ -31,33 +31,35 @@ import net.jircd.core.session.ClientSession;
 import net.jircd.core.session.RateLimitBucket;
 import net.jircd.core.session.SessionWriter;
 import net.jircd.core.session.TagRenderer;
+import net.jircd.protocol.MalformedMessageException;
 import net.jircd.protocol.MessageParser;
 import org.junit.jupiter.api.Test;
 
 /**
- * A hostname-display failure while resolving the PART/KICK notification prefix happens before the
- * membership transition, so the failed command leaves membership and privileges untouched.
+ * A hostname-display {@code Error} while resolving the PART/KICK notification prefix happens before
+ * the membership transition, so the failed command leaves membership and privileges untouched. A
+ * lesser failure lets the command through under the placeholder.
  */
 class DepartureIdentityFailureTest {
 
     @Test
-    void partWithFailingHostnameDisplayKeepsMembershipAndPrivileges() throws Exception {
+    void partWithAnErrorFromHostnameDisplayKeepsMembershipAndPrivileges() {
         try (Fixture f = new Fixture()) {
 
             assertThatThrownBy(() -> f.part.handle(f.bob, MessageParser.parse("PART #c :bye")))
-                    .isInstanceOf(IllegalStateException.class);
+                    .isInstanceOf(AssertionError.class);
 
             f.assertBobStillMemberWithVoiceAndNoNotice();
         }
     }
 
     @Test
-    void kickWithFailingHostnameDisplayKeepsTargetAndPrivileges() throws Exception {
+    void kickWithAnErrorFromHostnameDisplayKeepsTargetAndPrivileges() {
         try (Fixture f = new Fixture()) {
 
             assertThatThrownBy(
                             () -> f.kick.handle(f.alice, MessageParser.parse("KICK #c bob :out")))
-                    .isInstanceOf(IllegalStateException.class);
+                    .isInstanceOf(AssertionError.class);
 
             f.assertBobStillMemberWithVoiceAndNoNotice();
         }
@@ -80,10 +82,35 @@ class DepartureIdentityFailureTest {
 
             assertThatThrownBy(
                             () -> racing.handle(f.alice, MessageParser.parse("KICK #c carol :out")))
-                    .isInstanceOf(IllegalStateException.class);
+                    .isInstanceOf(AssertionError.class);
 
             assertThat(f.channel.members()).contains(carol);
             assertThat(carol.channelMemberships()).containsExactly(f.channel);
+        }
+    }
+
+    @Test
+    void partWithFailingHostnameDisplayLeavesUnderThePlaceholder()
+            throws MalformedMessageException {
+        try (Fixture f = new Fixture()) {
+            f.hostname.error = false;
+
+            f.part.handle(f.bob, MessageParser.parse("PART #c :bye"));
+
+            assertThat(f.channel.members()).containsExactly(f.alice);
+            assertThat(f.aliceText()).contains(":bob!bob@hidden.invalid PART #c bye");
+        }
+    }
+
+    @Test
+    void kickWithFailingHostnameDisplayKicksUnderThePlaceholder() throws MalformedMessageException {
+        try (Fixture f = new Fixture()) {
+            f.hostname.error = false;
+
+            f.kick.handle(f.alice, MessageParser.parse("KICK #c bob :out"));
+
+            assertThat(f.channel.members()).containsExactly(f.alice);
+            assertThat(f.aliceText()).contains(":alice!alice@hidden.invalid KICK #c bob out");
         }
     }
 
@@ -127,6 +154,11 @@ class DepartureIdentityFailureTest {
             kick = new KickCommandHandler(registry, extensions, () -> "server");
         }
 
+        String aliceText() {
+            aliceWriter.close();
+            return aliceOut.toString(StandardCharsets.UTF_8);
+        }
+
         @Override
         public void close() {
             aliceWriter.close();
@@ -156,6 +188,7 @@ class DepartureIdentityFailureTest {
     private static final class FailingHostname
             implements ServerExtension, HostnameDisplayExtension {
         final AtomicInteger calls = new AtomicInteger();
+        boolean error = true;
 
         @Override
         public String id() {
@@ -180,6 +213,9 @@ class DepartureIdentityFailureTest {
         @Override
         public String display(String hostname) {
             calls.incrementAndGet();
+            if (error) {
+                throw new AssertionError("display failed");
+            }
             throw new IllegalStateException("display failed");
         }
     }

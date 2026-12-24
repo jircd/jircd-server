@@ -346,6 +346,15 @@ administratorCredentials:
   code-point boundary. The truncated value is the fallback, not the real
   hostname, which a cloak exists to hide. A WARN names the extension, at most
   once a minute; nothing is thrown into the command path.
+- **A failing `hostname-display` extension shows `hidden.invalid`.** This covers
+  a `RuntimeException` or `LinkageError` from `display` or `extensionPoint`, and
+  a `null`, empty, or whitespace- or control-character-bearing value; the
+  whitespace and control-character check applies to the value after the 63-byte
+  cut above. The real hostname is never the fallback. The placeholder is not used to decide access: while the lookup fails,
+  a channel with any ban refuses `JOIN` (`474`) and messages (`404` for
+  `PRIVMSG`, silence for `NOTICE`), and no invite exception applies. Channels
+  without bans are unaffected. A WARN names the extension and the failure type,
+  at most once a minute.
 - **Channel admission counts UTF-8 bytes as well as characters.** JOIN and
   SAJOIN apply `channelNameMaxLength` to both UTF-16 code units and wire bytes,
   including the leading `#`. Both reply with the existing `476 ERR_BADCHANMASK`

@@ -35,6 +35,7 @@ import net.jircd.core.session.CoreChannelModes;
 import net.jircd.core.session.RateLimitBucket;
 import net.jircd.core.session.SessionWriter;
 import net.jircd.core.session.TagRenderer;
+import net.jircd.protocol.MalformedMessageException;
 import net.jircd.protocol.MessageParser;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -105,11 +106,22 @@ class JoinIdentityFailureTest {
     }
 
     @Test
-    void failedIdentitySampleWithBansIsNeverTreatedAsAdmission() {
+    void failedIdentitySampleWithBansIsNeverTreatedAsAdmission() throws MalformedMessageException {
         channel.addBan(new BanEntry("*!*@nobody.example", "owner", Instant.EPOCH));
 
-        assertThatThrownBy(() -> handler.handle(joiner, MessageParser.parse("JOIN #c")))
-                .isInstanceOf(IllegalStateException.class);
+        handler.handle(joiner, MessageParser.parse("JOIN #c"));
+
+        assertThat(output()).contains(" 474 joiner #c :Cannot join channel (+b)");
+        assertThat(channel.members()).containsExactly(owner);
+        assertThat(joiner.channelMemberships()).isEmpty();
+    }
+
+    @Test
+    void anErrorFromTheIdentitySampleNeverAdmits() throws MalformedMessageException {
+        hostname.error = true;
+        var join = MessageParser.parse("JOIN #c");
+
+        assertThatThrownBy(() -> handler.handle(joiner, join)).isInstanceOf(AssertionError.class);
 
         assertThat(channel.members()).containsExactly(owner);
         assertThat(joiner.channelMemberships()).isEmpty();
@@ -131,6 +143,7 @@ class JoinIdentityFailureTest {
     private static final class CountingFailingHostname
             implements ServerExtension, HostnameDisplayExtension {
         final AtomicInteger calls = new AtomicInteger();
+        boolean error;
 
         @Override
         public String id() {
@@ -155,6 +168,9 @@ class JoinIdentityFailureTest {
         @Override
         public String display(String hostname) {
             calls.incrementAndGet();
+            if (error) {
+                throw new AssertionError("display failed");
+            }
             throw new IllegalStateException("display failed");
         }
     }

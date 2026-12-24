@@ -15,6 +15,7 @@
  */
 package net.jircd.core.session;
 
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.LongSupplier;
@@ -35,8 +36,9 @@ import org.slf4j.LoggerFactory;
  * JOIN racing an administrator's cloak toggle is checked against the earlier identity.
  *
  * <p>A hostname an extension returns is cut to {@link ServerConfiguration#PRESENTED_HOST_MAX_BYTES}
- * bytes, the host term the configuration's reply budget assumes. The cut value, not the real
- * hostname, is the fallback: the real value is the address a cloak exists to hide.
+ * bytes, the host term the configuration's reply budget assumes. An extension that throws, or
+ * returns no usable value, never fails the caller: the host shown is {@code hidden.invalid}. The
+ * fallback is never the real hostname, which is the address a cloak exists to hide.
  */
 public final class PresentedIdentity {
 
@@ -44,24 +46,25 @@ public final class PresentedIdentity {
 
     private static final long WARN_INTERVAL_NANOS = 60_000_000_000L;
 
+    /** Shown when the extension fails; a reserved name (RFC 2606) that no real host has. */
+    private static final String PLACEHOLDER = "hidden.invalid";
+
     /** Nanotime of the last over-long warning; zero until the first one. */
-    private static final AtomicLong LAST_WARNED = new AtomicLong();
+    private static final AtomicLong LAST_WARNED_OVERLONG = new AtomicLong();
+
+    /** Nanotime of the last failed-lookup warning; zero until the first one. */
+    private static final AtomicLong LAST_WARNED_FAILED = new AtomicLong();
 
     private static final AtomicReference<LongSupplier> NANO_CLOCK =
             new AtomicReference<>(System::nanoTime);
 
     private PresentedIdentity() {}
 
+    /** The hostname to show for {@code session}; {@link #PLACEHOLDER} when the lookup fails. */
     public static String displayHostname(
             ClientSession session, ExtensionRegistry extensionRegistry) {
-        for (Extension extension : extensionRegistry.enabled()) {
-            if (extension instanceof ServerExtension serverExtension
-                    && "hostname-display".equals(serverExtension.extensionPoint())
-                    && extension instanceof HostnameDisplayExtension cloak) {
-                return bounded(cloak.display(session.realHostname()), extension.id());
-            }
-        }
-        return session.realHostname();
+        String host = lookup(session, extensionRegistry);
+        return host == null ? PLACEHOLDER : host;
     }
 
     public static String presentedForm(ClientSession session, ExtensionRegistry extensionRegistry) {
@@ -70,14 +73,62 @@ public final class PresentedIdentity {
     }
 
     /**
+     * As {@link #presentedForm}, but empty when the lookup fails. Access decisions use this: the
+     * placeholder matches no ban, so matching against it would let a banned user past.
+     */
+    public static Optional<String> resolvedForm(
+            ClientSession session, ExtensionRegistry extensionRegistry) {
+        return Optional.ofNullable(lookup(session, extensionRegistry))
+                .map(host -> Hostmask.format(session.nickname(), session.ident(), host));
+    }
+
+    /** The displayed hostname, or {@code null} when the extension fails to give a usable one. */
+    private static String lookup(ClientSession session, ExtensionRegistry extensionRegistry) {
+        for (Extension extension : extensionRegistry.enabled()) {
+            // The type tests come first: no other extension's extensionPoint() matters here.
+            if (extension instanceof ServerExtension serverExtension
+                    && extension instanceof HostnameDisplayExtension cloak) {
+                try {
+                    if ("hostname-display".equals(serverExtension.extensionPoint())) {
+                        return ask(cloak, session.realHostname(), extension);
+                    }
+                } catch (RuntimeException | LinkageError e) {
+                    // It may be the cloak, so the real hostname must not be shown.
+                    warnFailed(extension, e.getClass().getSimpleName());
+                    return null;
+                }
+            }
+        }
+        return session.realHostname();
+    }
+
+    private static String ask(HostnameDisplayExtension cloak, String real, Extension extension) {
+        String host;
+        try {
+            host = cloak.display(real);
+        } catch (RuntimeException | LinkageError e) {
+            // Only the type: the message may carry the hostname.
+            warnFailed(extension, e.getClass().getSimpleName());
+            return null;
+        }
+        String shown = host == null ? "" : bounded(host, extension);
+        if (shown.isEmpty() || shown.codePoints().anyMatch(PresentedIdentity::breaksLine)) {
+            warnFailed(extension, "unusable value");
+            return null;
+        }
+        return shown;
+    }
+
+    private static boolean breaksLine(int codePoint) {
+        return Character.isWhitespace(codePoint) || Character.isISOControl(codePoint);
+    }
+
+    /**
      * Cuts {@code host} to the byte cap on a code-point boundary, warning at most once a minute.
      * One pass counts each code point's UTF-8 bytes without encoding, and stops at the first one
      * past the cap, so a huge value costs work proportional to the cap.
      */
-    private static String bounded(String host, String extensionId) {
-        if (host == null) {
-            return null;
-        }
+    private static String bounded(String host, Extension extension) {
         int cap = ServerConfiguration.PRESENTED_HOST_MAX_BYTES;
         int used = 0;
         int end = 0;
@@ -85,7 +136,7 @@ public final class PresentedIdentity {
             int codePoint = host.codePointAt(end);
             int bytes = utf8Bytes(codePoint);
             if (used + bytes > cap) {
-                warnOverlong(extensionId);
+                warnOverlong(extension);
                 return host.substring(0, end);
             }
             used += bytes;
@@ -104,21 +155,46 @@ public final class PresentedIdentity {
         return codePoint < 0x10000 ? 3 : 4;
     }
 
-    private static void warnOverlong(String extensionId) {
-        long now = NANO_CLOCK.get().getAsLong();
-        long last = LAST_WARNED.get();
-        if ((last == 0 || now - last >= WARN_INTERVAL_NANOS)
-                && LAST_WARNED.compareAndSet(last, now)) {
+    private static void warnOverlong(Extension extension) {
+        if (LOG.isWarnEnabled() && due(LAST_WARNED_OVERLONG)) {
             LOG.warn(
                     "Extension {} presented a hostname over {} bytes; truncating it",
-                    extensionId,
+                    nameOf(extension),
                     ServerConfiguration.PRESENTED_HOST_MAX_BYTES);
         }
     }
 
-    /** Swaps the throttle's clock and restarts its window; tests only. */
+    private static void warnFailed(Extension extension, String failure) {
+        if (LOG.isWarnEnabled() && due(LAST_WARNED_FAILED)) {
+            LOG.warn(
+                    "Extension {} failed to present a hostname ({}); showing {}",
+                    nameOf(extension),
+                    failure,
+                    PLACEHOLDER);
+        }
+    }
+
+    /** The extension's id for a warning, or its class name when {@code id()} itself fails. */
+    private static String nameOf(Extension extension) {
+        try {
+            return extension.id();
+        } catch (RuntimeException | LinkageError _) {
+            return extension.getClass().getName();
+        }
+    }
+
+    /** Whether a warning may be logged now, at most one a minute per {@code lastWarned}. */
+    private static boolean due(AtomicLong lastWarned) {
+        long now = NANO_CLOCK.get().getAsLong();
+        long last = lastWarned.get();
+        return (last == 0 || now - last >= WARN_INTERVAL_NANOS)
+                && lastWarned.compareAndSet(last, now);
+    }
+
+    /** Swaps the throttles' clock and restarts their windows; tests only. */
     static void useClockForTest(LongSupplier clock) {
         NANO_CLOCK.set(clock);
-        LAST_WARNED.set(0);
+        LAST_WARNED_OVERLONG.set(0);
+        LAST_WARNED_FAILED.set(0);
     }
 }

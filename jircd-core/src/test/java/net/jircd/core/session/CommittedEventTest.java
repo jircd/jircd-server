@@ -492,7 +492,10 @@ class CommittedEventTest {
         assertThat(alice.awayReason()).isEqualTo("x");
         writers.forEach(SessionWriter::close);
         assertThat(outputs.get(alice).toString(StandardCharsets.UTF_8)).contains(" 306 ");
-        assertThat(events(EventKind.AWAY_CHANGED)).isEmpty();
+        assertThat(events(EventKind.AWAY_CHANGED))
+                .singleElement()
+                .extracting(CommittedEvent::subject)
+                .isEqualTo("alice!ident@hidden.invalid");
     }
 
     // --- listener-driven delivery ---
