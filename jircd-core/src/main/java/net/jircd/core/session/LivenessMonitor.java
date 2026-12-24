@@ -113,6 +113,11 @@ public final class LivenessMonitor {
         }
     }
 
+    /** Disconnects the session when the loop that checks it cannot go on. */
+    void abandon(String reason) {
+        disconnectCleanup.cleanup(session, reason);
+    }
+
     /**
      * How long the liveness loop may sleep before the next check: the regular tick, shortened to
      * reach the next idle PING and, while the session is unregistered, its registration deadline.

@@ -25,6 +25,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import net.jircd.protocol.CapabilityName;
 import net.jircd.protocol.CapabilityNegotiationGrammar;
+import net.jircd.protocol.Command;
 
 /**
  * A single connected client's live state, from TCP accept to disconnect. {@code connectionId} is
@@ -62,6 +63,8 @@ public final class ClientSession {
     private volatile String ident;
     private volatile String realname;
     private volatile String awayReason;
+    // Touched only by the connection's own thread.
+    private Command dispatching;
     private final AtomicBoolean administratorPrivilege = new AtomicBoolean(false);
     private final boolean tls;
     private final InetAddress sourceAddress;
@@ -133,6 +136,15 @@ public final class ClientSession {
 
     public void attachWriter(SessionWriter writer) {
         this.writer = writer;
+    }
+
+    /** The command being handled, for the log of a failure that ends the connection. */
+    Command dispatching() {
+        return dispatching;
+    }
+
+    void dispatching(Command command) {
+        this.dispatching = command;
     }
 
     public LivenessMonitor livenessMonitor() {

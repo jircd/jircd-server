@@ -128,6 +128,9 @@ public final class ConnectionHandler {
                     Command.PONG,
                     Command.QUIT);
 
+    /** The QUIT reason when a connection ends on an unexpected failure; says nothing internal. */
+    private static final String INTERNAL_ERROR = "Internal error";
+
     /** Reasonable, industry-standard keep-alive response-timeout default (FR-039). */
     private static final Duration KEEP_ALIVE_TIMEOUT = Duration.ofSeconds(10);
 
@@ -792,6 +795,10 @@ public final class ConnectionHandler {
                         socket instanceof javax.net.ssl.SSLSocket,
                         socket.getInetAddress());
         CapabilityControl control = extensionRegistry.capabilityControl();
+        // Anything that escapes is not rethrown by anyone: log it here, once, after the cleanup.
+        // Only the command is named, never the line. Errors stay uncaught, so none is hidden.
+        Thread.currentThread()
+                .setUncaughtExceptionHandler((_, failure) -> logFailure(session, failure));
         control.runUnderControl(() -> liveSessions.add(session));
         sessionSockets.put(session, socket);
         try {
@@ -809,6 +816,8 @@ public final class ConnectionHandler {
         }
     }
 
+    // The Ending resources are never read: closing them is what they are for.
+    @SuppressWarnings("PMD.UnusedLocalVariable")
     private void serveSession(
             ClientSession session,
             Socket socket,
@@ -832,46 +841,76 @@ public final class ConnectionHandler {
             closeQuietly(socket);
             return;
         }
+        AtomicReference<Thread> overflowCleanup = new AtomicReference<>();
+        AtomicReference<Thread> liveness = new AtomicReference<>();
+        // Closed in reverse order, however the body ends: the session is cleaned up (a no-op when a
+        // disconnect already claimed it, which keeps that reason), then the connection is torn
+        // down, even if the cleanup itself failed. A failure in either never replaces the body's.
         // Callbacks first: once attached, a publication can queue to this writer, and an overflow
         // or write failure must already reach the connection's cleanup rather than the no-op
         // defaults.
-        AtomicReference<Thread> overflowCleanup = new AtomicReference<>();
-        writer.setOnSendqOverflow(
-                () -> startOverflowCleanup(session, writer, socket, connectionId, overflowCleanup));
-        writer.setOnWriteFailure(() -> disconnectCleanup.cleanup(session, "Excess Flood"));
-        // The close that gives up may run on another thread, so name this connection's thread now.
-        String connectionThread = Thread.currentThread().getName();
-        writer.setOnDrainTruncated(() -> {
-            if (draining.get() != null) forcedConnections.add(connectionThread);
-        });
-        extensionRegistry.capabilityControl().runUnderControl(() -> session.attachWriter(writer));
-        DrainState shutdown = draining.get();
-        if (shutdown != null) {
-            // Shutdown began before this connection had a writer, so its closer skipped it.
-            closeGracefully(session, shutdown);
-        }
+        try (Ending teardown =
+                        () -> awaitTeardown(socket, liveness.get(), writer, overflowCleanup);
+                Ending cleanup = () -> disconnectCleanup.cleanup(session, INTERNAL_ERROR)) {
+            writer.setOnSendqOverflow(() ->
+                    startOverflowCleanup(session, writer, socket, connectionId, overflowCleanup));
+            writer.setOnWriteFailure(() -> disconnectCleanup.cleanup(session, "Excess Flood"));
+            // The close that gives up may run on another thread, so name this connection's
+            // thread now.
+            String connectionThread = Thread.currentThread().getName();
+            writer.setOnDrainTruncated(() -> {
+                if (draining.get() != null) forcedConnections.add(connectionThread);
+            });
+            extensionRegistry
+                    .capabilityControl()
+                    .runUnderControl(() -> session.attachWriter(writer));
+            DrainState shutdown = draining.get();
+            if (shutdown != null) {
+                // Shutdown began before this connection had a writer, so its closer skipped it.
+                closeGracefully(session, shutdown);
+            }
 
-        LivenessMonitor livenessMonitor =
-                new LivenessMonitor(
-                        session,
-                        disconnectCleanup,
-                        Duration.ofSeconds(keepAliveFrequencySeconds.get()),
-                        KEEP_ALIVE_TIMEOUT,
-                        registrationTimeout,
-                        acceptedAt,
-                        Clock.systemUTC());
-        session.attachLivenessMonitor(livenessMonitor);
-        Thread liveness =
-                Thread.ofVirtual()
-                        .name("liveness-" + connectionId)
-                        .start(() -> runLivenessLoop(session, livenessMonitor, socket));
+            LivenessMonitor livenessMonitor =
+                    new LivenessMonitor(
+                            session,
+                            disconnectCleanup,
+                            Duration.ofSeconds(keepAliveFrequencySeconds.get()),
+                            KEEP_ALIVE_TIMEOUT,
+                            registrationTimeout,
+                            acceptedAt,
+                            Clock.systemUTC());
+            session.attachLivenessMonitor(livenessMonitor);
+            liveness.set(
+                    Thread.ofVirtual()
+                            .name("liveness-" + connectionId)
+                            .uncaughtExceptionHandler((_, failure) ->
+                                    LOG.error(
+                                            "Liveness checks failed on connection {}",
+                                            connectionId,
+                                            failure))
+                            .start(() -> runLivenessLoop(session, livenessMonitor, socket)));
 
-        try {
-            readCommands(session, socket);
-        } finally {
-            readLoopEndHook.get().accept(session);
-            awaitTeardown(socket, liveness, writer, overflowCleanup);
+            try {
+                readCommands(session, socket);
+            } finally {
+                readLoopEndHook.get().accept(session);
+            }
         }
+    }
+
+    /** A step of ending a connection, for try-with-resources. */
+    private interface Ending extends AutoCloseable {
+        @Override
+        void close();
+    }
+
+    private static void logFailure(ClientSession session, Throwable failure) {
+        Command command = session.dispatching();
+        LOG.error(
+                "Unexpected failure on connection {} (command {})",
+                session.connectionId(),
+                command == null ? "none" : command,
+                failure);
     }
 
     /** Reads and dispatches client lines until EOF, close or I/O failure, then cleans up. */
@@ -920,9 +959,11 @@ public final class ConnectionHandler {
         // would cut it off, so wait, bounded, for the writer first.
         writer.close();
         closeQuietly(socket);
-        liveness.interrupt();
         try {
-            liveness.join();
+            if (liveness != null) {
+                liveness.interrupt();
+                liveness.join();
+            }
             writer.awaitTermination();
             Thread cleanup = overflowCleanup.get();
             if (cleanup != null) cleanup.join();
@@ -973,20 +1014,35 @@ public final class ConnectionHandler {
      * so that deadline is not rounded up to the next tick; once the session registers, the loop
      * falls back to the tick.
      */
+    // The Ending resources are never read: closing them is what they are for.
+    @SuppressWarnings("PMD.UnusedLocalVariable")
     static void runLivenessLoop(
             ClientSession session, LivenessMonitor livenessMonitor, Socket socket) {
-        while (!session.lifecycle().isClosing()) {
+        // The reverse order again: a failed check cleans the session up, which queues the QUIT,
+        // and the socket is closed in every case so the read loop ends.
+        try (Ending close = () -> drainAndClose(session, socket)) {
+            boolean completed = false;
             try {
-                Thread.sleep(livenessMonitor.nextCheckDelay(LIVENESS_CHECK_TICK));
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                break;
+                while (!session.lifecycle().isClosing()) {
+                    try {
+                        Thread.sleep(livenessMonitor.nextCheckDelay(LIVENESS_CHECK_TICK));
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                    if (session.lifecycle().isClosing()) {
+                        break;
+                    }
+                    livenessMonitor.checkNow();
+                }
+                completed = true;
+            } finally {
+                if (!completed) livenessMonitor.abandon(INTERNAL_ERROR);
             }
-            if (session.lifecycle().isClosing()) {
-                break;
-            }
-            livenessMonitor.checkNow();
         }
+    }
+
+    private static void drainAndClose(ClientSession session, Socket socket) {
         // DisconnectCleanup flips the session to CLOSING before it drains the writer, so this
         // thread can get here while the final ERROR/numeric is still queued. Wait for the drain
         // (SessionWriter #close is safe to call twice) or the client sees EOF instead of that line
@@ -1157,6 +1213,8 @@ public final class ConnectionHandler {
             return;
         }
 
+        // Left set if the handler throws an Error, so the log can name the command.
+        session.dispatching(message.command());
         try {
             handler.handle(session, message);
         } catch (RuntimeException e) {
@@ -1166,6 +1224,7 @@ public final class ConnectionHandler {
                     session.connectionId(),
                     e);
         }
+        session.dispatching(null);
     }
 
     private boolean isAdmitted(String remoteAddress) {
