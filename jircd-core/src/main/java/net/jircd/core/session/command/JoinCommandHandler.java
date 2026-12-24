@@ -107,9 +107,10 @@ public final class JoinCommandHandler implements CommandHandler {
 
         // Sampled before any registry monitor, because it may run hostname-display extension code.
         // The ban check uses this sample; an administrator toggling cloaking meanwhile is not
-        // re-checked. A failed sample is kept and rethrown only if a ban or invite-exception check
-        // needs it, so identity failures cannot bypass mask checks.
-        AdmissionIdentity admissionIdentity = AdmissionIdentity.sample(session, extensionRegistry);
+        // re-checked. A failed sample is null, which a banned channel refuses, so identity failures
+        // cannot bypass mask checks.
+        String admissionIdentity =
+                PresentedIdentity.resolvedForm(session, extensionRegistry).orElse(null);
         var failure = new java.util.concurrent.atomic.AtomicReference<AdmissionFailure>();
         var joined =
                 channelRegistry.join(
@@ -169,32 +170,10 @@ public final class JoinCommandHandler implements CommandHandler {
         sendNamesReply(extensionRegistry, session, channel, serverName.get(), result.members());
     }
 
-    /** The pre-lock displayed identity, or the runtime failure raised while resolving it. */
-    private record AdmissionIdentity(String presentedForm, RuntimeException failure) {
-        static AdmissionIdentity sample(ClientSession session, ExtensionRegistry extensions) {
-            try {
-                return new AdmissionIdentity(
-                        PresentedIdentity.presentedForm(session, extensions), null);
-            } catch (RuntimeException e) {
-                return new AdmissionIdentity(null, e);
-            }
-        }
-
-        String require() {
-            if (failure != null) {
-                throw failure;
-            }
-            return presentedForm;
-        }
-    }
-
     private record AdmissionFailure(NumericReply reply, String channelName, String reason) {}
 
     private static AdmissionFailure admissionFailure(
-            Channel channel,
-            ClientSession session,
-            AdmissionIdentity identity,
-            String suppliedKey) {
+            Channel channel, ClientSession session, String identity, String suppliedKey) {
         if (!passesBanGate(channel, session, identity)) {
             return new AdmissionFailure(
                     NumericReply.ERR_BANNEDFROMCHAN, channel.name(), "Cannot join channel (+b)");
@@ -316,28 +295,27 @@ public final class JoinCommandHandler implements CommandHandler {
         return "=";
     }
 
-    private static boolean passesBanGate(
-            Channel channel, ClientSession session, AdmissionIdentity identity) {
+    private static boolean passesBanGate(Channel channel, ClientSession session, String identity) {
         if (channel.bans().isEmpty()) {
             return true;
         }
-        String presented = identity.require();
+        if (identity == null) {
+            return false;
+        }
         String real = Hostmask.format(session.nickname(), session.ident(), session.realHostname());
-        return !channel.matchesMask(CoreChannelModes.BAN_MASK, presented, real)
-                || channel.matchesMask(CoreChannelModes.BAN_EXCEPTION, presented, real);
+        return !channel.matchesMask(CoreChannelModes.BAN_MASK, identity, real)
+                || channel.matchesMask(CoreChannelModes.BAN_EXCEPTION, identity, real);
     }
 
     private static boolean matchesInviteException(
-            Channel channel, ClientSession session, AdmissionIdentity identity) {
+            Channel channel, ClientSession session, String identity) {
         // An unresolved displayed identity grants no exemption, even if the real identity matches.
-        // Ban checks retain their stricter failure propagation through AdmissionIdentity.require().
-        if (identity.failure() != null
-                || channel.masks(CoreChannelModes.INVITE_EXCEPTION).isEmpty()) {
+        if (identity == null || channel.masks(CoreChannelModes.INVITE_EXCEPTION).isEmpty()) {
             return false;
         }
         return channel.matchesMask(
                 CoreChannelModes.INVITE_EXCEPTION,
-                identity.require(),
+                identity,
                 Hostmask.format(session.nickname(), session.ident(), session.realHostname()));
     }
 }

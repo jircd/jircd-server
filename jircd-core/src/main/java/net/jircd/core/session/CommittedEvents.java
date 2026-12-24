@@ -98,9 +98,8 @@ public final class CommittedEvents {
             }
         } catch (RuntimeException e) {
             // The transition has committed and the caller still owes its client the remaining
-            // replies: a failure resolving the presented identity (hostname-display extension code)
-            // must not cost it those. Only the type is logged; the message may carry extension or
-            // client data.
+            // replies: a failure preparing or dispatching the event must not cost it those. Only
+            // the type is logged; the message may carry extension or client data.
             LOG.warn("Committed {} event not published: {}", kind, e.getClass().getSimpleName());
         }
     }

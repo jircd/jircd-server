@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Set;
 import net.jircd.core.extension.ExtensionRegistry;
 import net.jircd.protocol.Command;
+import net.jircd.protocol.Hostmask;
 import net.jircd.protocol.Message;
 import net.jircd.protocol.MessageSerializer;
 import org.slf4j.Logger;
@@ -234,7 +235,9 @@ public final class DisconnectCleanup {
         if (session.nickname() != null
                 && session.ident() != null
                 && session.realHostname() != null) {
-            String prefix = PresentedIdentity.presentedForm(session, extensionRegistry);
+            // Looked up once, so the QUIT and the WHOWAS entry name the same host.
+            String host = PresentedIdentity.displayHostname(session, extensionRegistry);
+            String prefix = Hostmask.format(session.nickname(), session.ident(), host);
             // The reason is cut so the broadcast line, with the quitter's prefix, fits one wire
             // line: an over-long line would fail serialization on every peer's writer.
             String quitReason = MessageSerializer.fitTrailing(reason, prefix, Command.QUIT, "QUIT");
@@ -254,7 +257,7 @@ public final class DisconnectCleanup {
                             session.nickname(),
                             session.ident(),
                             session.realHostname(),
-                            PresentedIdentity.displayHostname(session, extensionRegistry),
+                            host,
                             session.realname(),
                             java.time.Instant.now()));
         }

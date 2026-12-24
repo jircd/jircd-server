@@ -140,11 +140,12 @@ class KickEventIdentityTest {
 
         assertThat(channels.lookup("#c").orElseThrow().members()).containsExactly(alice);
         assertThat(written).contains("KICK #c bob out");
-        assertThat(events).isEmpty();
+        assertThat(events).hasSize(1);
+        assertThat(events.getFirst().subject()).isEqualTo("bob!ident@hidden.invalid");
     }
 
     @Test
-    void aCaptureThatFailsOnceNeverLetsALaterNickChangeNameTheEvent() throws Exception {
+    void aLookupThatFailsOnceNeverLetsALaterNickChangeNameTheEvent() throws Exception {
         listenForKicks();
         AtomicInteger lookups = new AtomicInteger();
         extensions.register(new FirstVictimLookupFails(lookups));
@@ -167,8 +168,9 @@ class KickEventIdentityTest {
         kick.handle(alice, MessageParser.parse("KICK #c bob :out"));
 
         assertThat(channels.lookup("#c").orElseThrow().members()).containsExactly(alice);
-        assertThat(lookups).hasValue(1); // never asked again after the failed capture
-        assertThat(events).isEmpty();
+        assertThat(lookups).hasValue(1); // never asked again after the failed lookup
+        assertThat(events).hasSize(1);
+        assertThat(events.getFirst().subject()).isEqualTo("bob!ident@hidden.invalid");
     }
 
     private static final class FirstVictimLookupFails

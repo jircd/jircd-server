@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.jircd.core.extension.ExtensionRegistry;
 import net.jircd.core.extension.HostnameDisplayExtension;
 import net.jircd.core.extension.ServerContext;
@@ -188,7 +189,7 @@ class DisconnectCleanupTest {
     }
 
     @Test
-    void aFailingHostnameDisplayStillReleasesTheNicknameAndClosesTheWriter() {
+    void anErrorFromHostnameDisplayStillReleasesTheNicknameAndClosesTheWriter() {
         NicknameRegistry nicknames = new NicknameRegistry();
         ChannelRegistry channels = new ChannelRegistry();
         ExtensionRegistry extensions = new ExtensionRegistry();
@@ -205,7 +206,7 @@ class DisconnectCleanupTest {
             session.attachWriter(writer);
 
             assertThatThrownBy(() -> cleanup.cleanup(session, "reason"))
-                    .isInstanceOf(IllegalStateException.class)
+                    .isInstanceOf(AssertionError.class)
                     .hasMessage("display failed");
 
             // Dropped by a closed writer; an open one would write it while closing below.
@@ -241,6 +242,74 @@ class DisconnectCleanupTest {
 
         @Override
         public String display(String hostname) {
+            throw new AssertionError("display failed");
+        }
+    }
+
+    @Test
+    void aFailingHostnameDisplayIsAskedOnceForTheQuitAndTheWhowasEntry() {
+        AtomicInteger lookups = new AtomicInteger();
+        NicknameRegistry nicknames = new NicknameRegistry();
+        ChannelRegistry channels = new ChannelRegistry();
+        ExtensionRegistry extensions = new ExtensionRegistry();
+        extensions.register(new CountingFailingHostname(lookups));
+        extensions.enable("counting-failing-hostname");
+        WhowasHistory whowas = new WhowasHistory(() -> 100);
+        DisconnectCleanup cleanup = new DisconnectCleanup(nicknames, channels, whowas, extensions);
+        ClientSession session = registeredSession();
+        nicknames.claim("erin", session);
+        ClientSession peer =
+                new ClientSession("peer", "peer.example", RateLimitBucket.withDefaults());
+        peer.setNickname("peer");
+        peer.setIdent("peer");
+        channels.join("#one", session, ignored -> true);
+        channels.join("#one", peer, ignored -> true);
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try (SessionWriter writer = new SessionWriter(peer, out, TagRenderer.NONE)) {
+            peer.attachWriter(writer);
+            cleanup.cleanup(session, "gone");
+        }
+
+        assertThat(out.toString(StandardCharsets.UTF_8))
+                .isEqualTo(":erin!erin@hidden.invalid QUIT gone\r\n");
+        assertThat(whowas.mostRecentFor("erin"))
+                .get()
+                .extracting(WhowasEntry::presentedHostname)
+                .isEqualTo("hidden.invalid");
+        assertThat(lookups).hasValue(1);
+    }
+
+    private static final class CountingFailingHostname
+            implements ServerExtension, HostnameDisplayExtension {
+        private final AtomicInteger lookups;
+
+        CountingFailingHostname(AtomicInteger lookups) {
+            this.lookups = lookups;
+        }
+
+        @Override
+        public String id() {
+            return "counting-failing-hostname";
+        }
+
+        @Override
+        public String extensionPoint() {
+            return "hostname-display";
+        }
+
+        @Override
+        public void start(ServerContext context) {
+            // Stateless test extension: nothing to set up.
+        }
+
+        @Override
+        public void stop() {
+            // Stateless test extension: nothing to release.
+        }
+
+        @Override
+        public String display(String hostname) {
+            lookups.incrementAndGet();
             throw new IllegalStateException("display failed");
         }
     }

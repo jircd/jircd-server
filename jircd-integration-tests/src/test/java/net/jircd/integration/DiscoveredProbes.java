@@ -24,6 +24,7 @@ import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.stream.Collectors;
 import net.jircd.core.extension.CapabilityExtension;
+import net.jircd.core.extension.ServerExtension;
 
 /**
  * Starts a {@link TestServer} that discovers test-only capability providers as if they were
@@ -38,11 +39,22 @@ final class DiscoveredProbes {
     @SafeVarargs
     static TestServer start(String extraYaml, Class<? extends CapabilityExtension>... providers)
             throws Exception {
+        return startWith(CapabilityExtension.class, extraYaml, providers);
+    }
+
+    /** As {@link #start}, for a test-only server extension. */
+    static TestServer startServerExtension(
+            String extraYaml, Class<? extends ServerExtension> provider) throws Exception {
+        return startWith(ServerExtension.class, extraYaml, provider);
+    }
+
+    private static TestServer startWith(Class<?> service, String extraYaml, Class<?>... providers)
+            throws Exception {
         Path root = Files.createTempDirectory("jircd-probes-");
         Path services = root.resolve("META-INF/services");
         Files.createDirectories(services);
         Files.writeString(
-                services.resolve(CapabilityExtension.class.getName()),
+                services.resolve(service.getName()),
                 Arrays.stream(providers).map(Class::getName).collect(Collectors.joining("\n"))
                         + "\n");
         Thread thread = Thread.currentThread();

@@ -122,23 +122,14 @@ public final class KickCommandHandler implements CommandHandler {
         String presentedForm = PresentedIdentity.presentedForm(session, extensionRegistry);
         // The kicked member's identity for the committed event is captured here too, while it is
         // the one the KICK names: a NICK of the target racing the kick must not rename the event.
-        // It is never resolved again later, so a capture that fails or finds nobody skips the
-        // event.
+        // It is never resolved again later, so a capture that finds nobody skips the event.
         boolean listened = extensionRegistry.committedEvents().listensTo(EventKind.KICKED);
         ClientSession candidate = null;
         String candidateForm = null;
-        String captureFailure = "target not found by name";
         if (listened) {
             candidate = channel.findMember(targetNickname).orElse(null);
             if (candidate != null) {
-                try {
-                    candidateForm = PresentedIdentity.presentedForm(candidate, extensionRegistry);
-                } catch (RuntimeException e) {
-                    // Only the optional event capture failed: the KICK itself must still go
-                    // through. Only the type is kept for the log; the message may carry extension
-                    // or client data.
-                    captureFailure = e.getClass().getSimpleName();
-                }
+                candidateForm = PresentedIdentity.presentedForm(candidate, extensionRegistry);
             }
         }
         beforeTransition.run();
@@ -169,7 +160,7 @@ public final class KickCommandHandler implements CommandHandler {
                                     reason,
                                     departure.recipients());
                 } else if (listened) {
-                    LOG.warn("Committed KICKED event not published: {}", captureFailure);
+                    LOG.warn("Committed KICKED event not published: target not found by name");
                 }
             }
         }

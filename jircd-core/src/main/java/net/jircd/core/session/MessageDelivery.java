@@ -20,6 +20,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Predicate;
@@ -312,11 +313,15 @@ public final class MessageDelivery {
             return false;
         }
         if (!channel.bans().isEmpty()) {
-            String presented = PresentedIdentity.presentedForm(session, extensionRegistry);
+            // With no displayed identity to check, a channel with any ban stays closed.
+            Optional<String> presented = PresentedIdentity.resolvedForm(session, extensionRegistry);
+            if (presented.isEmpty()) {
+                return false;
+            }
             String real =
                     Hostmask.format(session.nickname(), session.ident(), session.realHostname());
-            return !channel.matchesMask(CoreChannelModes.BAN_MASK, presented, real)
-                    || channel.matchesMask(CoreChannelModes.BAN_EXCEPTION, presented, real);
+            return !channel.matchesMask(CoreChannelModes.BAN_MASK, presented.get(), real)
+                    || channel.matchesMask(CoreChannelModes.BAN_EXCEPTION, presented.get(), real);
         }
         return true;
     }
