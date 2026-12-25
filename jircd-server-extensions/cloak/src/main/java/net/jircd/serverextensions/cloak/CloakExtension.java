@@ -32,12 +32,12 @@ import net.jircd.core.extension.ServerExtension;
  */
 public final class CloakExtension implements ServerExtension, HostnameDisplayExtension {
 
-    public static final String ID = "cloak";
+    public static final String EXTENSION_ID = "cloak";
     private static final String HASH_ALGORITHM = "SHA-256";
 
     @Override
     public String id() {
-        return ID;
+        return EXTENSION_ID;
     }
 
     @Override
@@ -46,10 +46,14 @@ public final class CloakExtension implements ServerExtension, HostnameDisplayExt
     }
 
     @Override
-    public void start(ServerContext context) {}
+    public void start(ServerContext context) {
+        // Nothing to set up: display() depends only on the hostname it is given.
+    }
 
     @Override
-    public void stop() {}
+    public void stop() {
+        // Nothing to release: this extension holds no resources.
+    }
 
     /** A stable, deterministic, non-reversible-in-practice value — no algorithm is mandated. */
     @Override

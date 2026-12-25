@@ -62,21 +62,21 @@ class Story4LengthLimitConfigTest {
     }
 
     @Test
-    void nonPositiveLengthValueRejectedAtStartup() throws Exception {
+    void nonPositiveLengthValueRejectedAtStartup() {
         assertThatThrownBy(() -> startWith("nicknameMaxLength: 0"))
                 .isInstanceOf(ConfigurationException.class)
                 .hasMessageContaining("nicknameMaxLength");
     }
 
     @Test
-    void nonIntegerLengthValueRejectedAtStartup() throws Exception {
+    void nonIntegerLengthValueRejectedAtStartup() {
         assertThatThrownBy(() -> startWith("channelNameMaxLength: \"abc\""))
                 .isInstanceOf(ConfigurationException.class)
                 .hasMessageContaining("channelNameMaxLength");
     }
 
     @Test
-    void overCeilingLengthValueRejectedAtStartup() throws Exception {
+    void overCeilingLengthValueRejectedAtStartup() {
         assertThatThrownBy(() -> startWith("topicMaxLength: 401"))
                 .isInstanceOf(ConfigurationException.class)
                 .hasMessageContaining("topicMaxLength");

@@ -397,7 +397,7 @@ public final class SessionWriter implements AutoCloseable {
                     writeFanOutMessage((OutboundMessage) entry.message(), entry.tags());
                 }
             }
-        } catch (InterruptedException e) {
+        } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
         }
     }
@@ -458,7 +458,7 @@ public final class SessionWriter implements AutoCloseable {
                             ? CLOSE_DRAIN_TIMEOUT
                             : Duration.ofNanos(Math.max(0, deadline - System.nanoTime()));
             return !writerThread.join(wait);
-        } catch (InterruptedException e) {
+        } catch (InterruptedException _) {
             Thread.currentThread().interrupt();
             return true;
         }

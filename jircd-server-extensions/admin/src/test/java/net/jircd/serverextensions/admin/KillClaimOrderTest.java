@@ -113,7 +113,7 @@ class KillClaimOrderTest {
                 new ServerExtension() {
                     @Override
                     public String id() {
-                        return AdminExtension.ID;
+                        return AdminExtension.EXTENSION_ID;
                     }
 
                     @Override
@@ -126,7 +126,7 @@ class KillClaimOrderTest {
                         // Stateless test extension: nothing to release.
                     }
                 });
-        registry.enable(AdminExtension.ID);
+        registry.enable(AdminExtension.EXTENSION_ID);
         return registry;
     }
 }

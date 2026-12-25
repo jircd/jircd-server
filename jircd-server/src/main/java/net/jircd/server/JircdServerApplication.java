@@ -253,14 +253,14 @@ public final class JircdServerApplication {
         configuration
                 .capabilityStates()
                 .forEach((id, enabled) -> {
-                    if (enabled) {
+                    if (Boolean.TRUE.equals(enabled)) {
                         extensionRegistry.enable(id);
                     }
                 });
         configuration
                 .serverExtensionStates()
                 .forEach((id, enabled) -> {
-                    if (enabled) {
+                    if (Boolean.TRUE.equals(enabled)) {
                         extensionRegistry.enable(id);
                     }
                 });

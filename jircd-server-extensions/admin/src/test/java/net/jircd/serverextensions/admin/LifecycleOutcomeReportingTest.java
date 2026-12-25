@@ -78,10 +78,10 @@ class LifecycleOutcomeReportingTest {
     private final ExtensionRegistry registry = new ExtensionRegistry();
 
     private ClientSession administrator() {
-        registry.register(new Simple(AdminExtension.ID, false));
+        registry.register(new Simple(AdminExtension.EXTENSION_ID, false));
         registry.register(new Simple("broken", true));
         registry.register(new Simple("good", false));
-        registry.enable(AdminExtension.ID);
+        registry.enable(AdminExtension.EXTENSION_ID);
         ClientSession session =
                 new ClientSession("c1", "host.example", RateLimitBucket.withDefaults());
         session.setNickname("root");
@@ -104,7 +104,8 @@ class LifecycleOutcomeReportingTest {
     void rehashReportsAProviderThatFailedToStartAndAppliesTheRest() throws Exception {
         ClientSession root = administrator();
         ConfigurationLoader loader =
-                new ConfigurationLoader(Set.of(), Set.of(AdminExtension.ID, "broken", "good"));
+                new ConfigurationLoader(
+                        Set.of(), Set.of(AdminExtension.EXTENSION_ID, "broken", "good"));
         Path file = directory.resolve("reload.yaml");
         Files.writeString(file, HEADER + "server-extensions: {broken: enabled, good: enabled}\n");
         ConfigurationReloader reloader =
@@ -153,7 +154,8 @@ class LifecycleOutcomeReportingTest {
             throws Exception {
         ClientSession root = administrator();
         ConfigurationLoader loader =
-                new ConfigurationLoader(Set.of(), Set.of(AdminExtension.ID, "broken", "good"));
+                new ConfigurationLoader(
+                        Set.of(), Set.of(AdminExtension.EXTENSION_ID, "broken", "good"));
         Path deep = directory;
         for (int i = 0; i < 4; i++) {
             deep = deep.resolve("é".repeat(100) + i);
@@ -192,7 +194,8 @@ class LifecycleOutcomeReportingTest {
     void aRehashThatCannotReadTheFileNamesIt() throws Exception {
         ClientSession root = administrator();
         ConfigurationLoader loader =
-                new ConfigurationLoader(Set.of(), Set.of(AdminExtension.ID, "broken", "good"));
+                new ConfigurationLoader(
+                        Set.of(), Set.of(AdminExtension.EXTENSION_ID, "broken", "good"));
         // A directory opens but cannot be read: an IOException other than missing or denied.
         Path file = Files.createDirectory(directory.resolve("not-a-file"));
         ConfigurationReloader reloader =

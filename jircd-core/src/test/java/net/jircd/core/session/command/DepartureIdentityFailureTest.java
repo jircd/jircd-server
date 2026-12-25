@@ -43,10 +43,12 @@ import org.junit.jupiter.api.Test;
 class DepartureIdentityFailureTest {
 
     @Test
-    void partWithAnErrorFromHostnameDisplayKeepsMembershipAndPrivileges() {
+    void partWithAnErrorFromHostnameDisplayKeepsMembershipAndPrivileges()
+            throws MalformedMessageException {
         try (Fixture f = new Fixture()) {
+            var message = MessageParser.parse("PART #c :bye");
 
-            assertThatThrownBy(() -> f.part.handle(f.bob, MessageParser.parse("PART #c :bye")))
+            assertThatThrownBy(() -> f.part.handle(f.bob, message))
                     .isInstanceOf(AssertionError.class);
 
             f.assertBobStillMemberWithVoiceAndNoNotice();
@@ -54,11 +56,12 @@ class DepartureIdentityFailureTest {
     }
 
     @Test
-    void kickWithAnErrorFromHostnameDisplayKeepsTargetAndPrivileges() {
+    void kickWithAnErrorFromHostnameDisplayKeepsTargetAndPrivileges()
+            throws MalformedMessageException {
         try (Fixture f = new Fixture()) {
+            var message = MessageParser.parse("KICK #c bob :out");
 
-            assertThatThrownBy(
-                            () -> f.kick.handle(f.alice, MessageParser.parse("KICK #c bob :out")))
+            assertThatThrownBy(() -> f.kick.handle(f.alice, message))
                     .isInstanceOf(AssertionError.class);
 
             f.assertBobStillMemberWithVoiceAndNoNotice();
@@ -67,7 +70,7 @@ class DepartureIdentityFailureTest {
 
     @Test
     void kickerGrantedOperatorAfterThePreCheckStillKeepsTheTargetWhenTheDisplayFails()
-            throws Exception {
+            throws MalformedMessageException {
         try (Fixture f = new Fixture()) {
             f.channel.revokeOperator(f.alice);
             f.channel.grantOperator(f.bob);
@@ -80,8 +83,9 @@ class DepartureIdentityFailureTest {
                             () -> "server",
                             () -> f.channel.grantOperator(f.alice));
 
-            assertThatThrownBy(
-                            () -> racing.handle(f.alice, MessageParser.parse("KICK #c carol :out")))
+            var message = MessageParser.parse("KICK #c carol :out");
+
+            assertThatThrownBy(() -> racing.handle(f.alice, message))
                     .isInstanceOf(AssertionError.class);
 
             assertThat(f.channel.members()).contains(carol);

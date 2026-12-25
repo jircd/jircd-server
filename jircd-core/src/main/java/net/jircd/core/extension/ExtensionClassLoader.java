@@ -45,7 +45,7 @@ public final class ExtensionClassLoader extends URLClassLoader {
             if (loaded == null) {
                 try {
                     loaded = findClass(name);
-                } catch (ClassNotFoundException e) {
+                } catch (ClassNotFoundException _) {
                     loaded = getParent().loadClass(name);
                 }
             }

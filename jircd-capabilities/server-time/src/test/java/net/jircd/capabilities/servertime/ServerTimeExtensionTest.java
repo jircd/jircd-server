@@ -118,7 +118,7 @@ class ServerTimeExtensionTest {
     void decoratesWithoutMessageTagsNegotiatedOrEnabled() {
         ExtensionRegistry registry = new ExtensionRegistry();
         registry.register(new ServerTimeExtension());
-        registry.enable(ServerTimeExtension.ID);
+        registry.enable(ServerTimeExtension.CAPABILITY_ID);
         ClientSession recipient = new ClientSession("r", "host", RateLimitBucket.withDefaults());
         recipient.replaceNegotiatedCapabilities(List.of(CapabilityName.SERVER_TIME));
         Map<String, String> tags =

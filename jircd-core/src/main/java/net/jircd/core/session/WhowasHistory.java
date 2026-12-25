@@ -28,7 +28,7 @@ import java.util.function.IntSupplier;
  * (002-extended-irc-commands data-model.md "WhowasHistory", research.md "WHOWAS bounded history
  * store") — not one bucket per nickname. Thread-safe via a single intrinsic lock; write volume is
  * inherently low (at most one entry per disconnection), so a whole-structure lock has no measurable
- * contention risk. Capacity is read live on every {@link #record}, the same
+ * contention risk. Capacity is read live on every {@link #add}, the same
  * administrator-configurable-and-reloadable posture every other bounded numeric limit on this
  * server already uses — lowering it evicts the oldest surplus entries starting with the very next
  * recorded disconnection.
@@ -42,7 +42,7 @@ public final class WhowasHistory {
         this.capacity = capacity;
     }
 
-    public synchronized void record(WhowasEntry entry) {
+    public synchronized void add(WhowasEntry entry) {
         int max = capacity.getAsInt();
         while (entries.size() >= max) {
             entries.removeFirst();

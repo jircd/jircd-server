@@ -18,6 +18,7 @@ package net.jircd.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.time.Duration;
 import net.jircd.core.config.ConfigurationException;
 import org.junit.jupiter.api.Test;
 
@@ -172,8 +173,11 @@ class TlsCertificateConfigTest {
                 """;
         try (TestServer server = TestServer.start(yaml);
                 RawIrcClient client = RawIrcClient.connectPlaintext(server.plaintextPort())) {
-            client.registerAndAwaitWelcome(
-                    "alice", "alice"); // starts fine; the bogus path is unused
+            client.send("NICK alice");
+            client.send("USER alice 0 * :alice");
+            // starts fine; the bogus path is unused and no TLS listener appears
+            assertThat(client.readUntil(" 001 ", Duration.ofSeconds(5))).contains(" 001 alice ");
+            assertThatThrownBy(server::tlsPort).isInstanceOf(NullPointerException.class);
         }
     }
 

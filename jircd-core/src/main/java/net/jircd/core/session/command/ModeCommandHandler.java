@@ -270,7 +270,7 @@ public final class ModeCommandHandler implements CommandHandler {
                 int limit;
                 try {
                     limit = Integer.parseInt(rawParam);
-                } catch (NumberFormatException e) {
+                } catch (NumberFormatException _) {
                     break;
                 }
                 if (limit <= 0) {

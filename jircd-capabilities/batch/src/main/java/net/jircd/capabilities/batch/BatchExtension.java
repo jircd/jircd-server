@@ -45,13 +45,13 @@ import net.jircd.protocol.Message;
  */
 public final class BatchExtension extends AbstractCapabilityExtension {
 
-    public static final String ID = CapabilityName.BATCH;
+    public static final String CAPABILITY_ID = CapabilityName.BATCH;
 
     private static final String BATCH = "BATCH";
     private static final String BATCH_TAG_KEY = "batch";
 
     public BatchExtension() {
-        super(ID);
+        super(CAPABILITY_ID);
     }
 
     @Override

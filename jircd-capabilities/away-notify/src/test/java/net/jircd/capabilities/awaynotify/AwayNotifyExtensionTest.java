@@ -61,7 +61,7 @@ class AwayNotifyExtensionTest {
 
     private void enable() {
         extensions.register(new AwayNotifyExtension());
-        extensions.enable(AwayNotifyExtension.ID);
+        extensions.enable(AwayNotifyExtension.CAPABILITY_ID);
     }
 
     private ClientSession user(String nick, boolean awayNotify) {
@@ -69,7 +69,8 @@ class AwayNotifyExtensionTest {
                 new ClientSession(nick, "host.example", RateLimitBucket.withDefaults());
         session.setNickname(nick);
         session.setIdent("ident");
-        if (awayNotify) session.replaceNegotiatedCapabilities(List.of(AwayNotifyExtension.ID));
+        if (awayNotify)
+            session.replaceNegotiatedCapabilities(List.of(AwayNotifyExtension.CAPABILITY_ID));
         nicknames.claim(nick, session);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         outputs.put(session, out);

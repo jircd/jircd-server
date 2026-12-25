@@ -57,7 +57,7 @@ class RateLimitLoadTest {
                                     for (int i = 0; i < 500; i++) {
                                         flooder.send("PRIVMSG #lobby :flood " + i);
                                     }
-                                } catch (IOException ignored) {
+                                } catch (IOException _) {
                                     // Best-effort flood — this test asserts alice/bob's
                                     // latency, not the flooder's own delivery.
                                 }

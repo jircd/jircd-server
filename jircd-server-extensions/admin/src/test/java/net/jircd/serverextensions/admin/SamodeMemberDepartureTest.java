@@ -108,7 +108,7 @@ class SamodeMemberDepartureTest {
                 new ServerExtension() {
                     @Override
                     public String id() {
-                        return AdminExtension.ID;
+                        return AdminExtension.EXTENSION_ID;
                     }
 
                     @Override
@@ -121,7 +121,7 @@ class SamodeMemberDepartureTest {
                         // Stateless test extension: nothing to release.
                     }
                 });
-        extensions.enable(AdminExtension.ID);
+        extensions.enable(AdminExtension.EXTENSION_ID);
         return extensions;
     }
 

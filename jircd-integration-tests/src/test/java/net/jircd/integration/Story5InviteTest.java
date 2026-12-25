@@ -87,4 +87,16 @@ class Story5InviteTest {
             assertThat(bob.readUntil("442", Duration.ofSeconds(5))).contains("442");
         }
     }
+
+    @Test
+    void inviteWithoutBothParametersGetsNeedMoreParams() throws Exception {
+        try (TestServer server = TestServer.start();
+                RawIrcClient alice = RawIrcClient.connectPlaintext(server.plaintextPort())) {
+            alice.registerAndAwaitWelcome("alice", "alice");
+
+            alice.send("INVITE bob");
+            assertThat(alice.readUntil(" 461 ", Duration.ofSeconds(5)))
+                    .contains(" 461 alice INVITE :Not enough parameters");
+        }
+    }
 }

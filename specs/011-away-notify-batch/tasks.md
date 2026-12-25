@@ -89,7 +89,7 @@ channel receives nothing — per quickstart.md Scenarios 1-5.
       `build.gradle.kts` (mirror `jircd-capabilities/echo-message/build.gradle.kts` exactly —
       `implementation(project(":jircd-protocol"))` and `implementation(project(":jircd-core"))`),
       `src/main/java/net/jircd/capabilities/awaynotify/AwayNotifyExtension.java` (extends
-      `AbstractCapabilityExtension`, `public static final String ID = "away-notify"`, no hook
+      `AbstractCapabilityExtension`, `public static final String CAPABILITY_ID = "away-notify"`, no hook
       overrides — the fan-out logic lives in `AwayCommandHandler`, not here, per research.md
       Decision 1), and
       `src/main/resources/META-INF/services/net.jircd.core.extension.CapabilityExtension`
@@ -157,7 +157,7 @@ on User Story 1.
 - [X] T007 [P] [US2] Create the `jircd-capabilities/batch` module:
       `build.gradle.kts` (mirror `jircd-capabilities/echo-message/build.gradle.kts`),
       `src/main/java/net/jircd/capabilities/batch/BatchExtension.java` (extends
-      `AbstractCapabilityExtension`, `public static final String ID = "batch"`, no hook
+      `AbstractCapabilityExtension`, `public static final String CAPABILITY_ID = "batch"`, no hook
       overrides — `SessionWriter.enqueueBatch` does its own capability check directly, per
       research.md Decision 2), and
       `src/main/resources/META-INF/services/net.jircd.core.extension.CapabilityExtension`

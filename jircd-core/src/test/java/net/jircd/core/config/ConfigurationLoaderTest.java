@@ -653,15 +653,19 @@ class ConfigurationLoaderTest {
     void unsupportedArgon2VariantIsRejected() {
         assertThatThrownBy(() ->
                         load(
-                                "administratorCredentials:\n"
-                                        + "  - username: root\n"
-                                        + "    hashedPassword: \"$argon2i$v=19$m=65536,t=3,p=4$c2FsdHNhbHQ$aGFzaA\"\n"))
+                                """
+                                administratorCredentials:
+                                  - username: root
+                                    hashedPassword: "$argon2i$v=19$m=65536,t=3,p=4$c2FsdHNhbHQ$aGFzaA"
+                                """))
                 .isInstanceOf(ConfigurationException.class);
         assertThatThrownBy(() ->
                         load(
-                                "administratorCredentials:\n"
-                                        + "  - username: root\n"
-                                        + "    hashedPassword: \"$argon2d$v=19$m=65536,t=3,p=4$c2FsdHNhbHQ$aGFzaA\"\n"))
+                                """
+                                administratorCredentials:
+                                  - username: root
+                                    hashedPassword: "$argon2d$v=19$m=65536,t=3,p=4$c2FsdHNhbHQ$aGFzaA"
+                                """))
                 .isInstanceOf(ConfigurationException.class);
     }
 
@@ -669,9 +673,11 @@ class ConfigurationLoaderTest {
     void argon2idCredentialParsesCleanly() throws Exception {
         ServerConfiguration config =
                 load(
-                        "administratorCredentials:\n"
-                                + "  - username: root\n"
-                                + "    hashedPassword: \"$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHQ$aGFzaA\"\n");
+                        """
+                        administratorCredentials:
+                          - username: root
+                            hashedPassword: "$argon2id$v=19$m=65536,t=3,p=4$c2FsdHNhbHQ$aGFzaA"
+                        """);
         assertThat(config.administratorCredentials()).hasSize(1);
     }
 

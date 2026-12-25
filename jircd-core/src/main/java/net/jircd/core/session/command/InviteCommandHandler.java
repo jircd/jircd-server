@@ -45,6 +45,8 @@ import net.jircd.protocol.NumericReply;
  */
 public final class InviteCommandHandler implements CommandHandler {
 
+    private static final String INVITE = "INVITE";
+
     private final ChannelRegistry channelRegistry;
     private final NicknameRegistry nicknameRegistry;
     private final ExtensionRegistry extensionRegistry;
@@ -71,7 +73,7 @@ public final class InviteCommandHandler implements CommandHandler {
                     session,
                     serverName.get(),
                     NumericReply.ERR_NEEDMOREPARAMS,
-                    List.of("INVITE"),
+                    List.of(INVITE),
                     "Not enough parameters");
             return;
         }
@@ -127,7 +129,7 @@ public final class InviteCommandHandler implements CommandHandler {
                 && channel.activeModes().contains(CoreChannelModes.INVITE_ONLY)
                 && !channel.operators().contains(session)) {
             SecurityEventLog.rejectedModerationAction(
-                    session.connectionId(), "INVITE", channelName, "not a channel operator");
+                    session.connectionId(), INVITE, channelName, "not a channel operator");
             Replies.sendFitted(
                     session,
                     serverName.get(),
@@ -153,7 +155,7 @@ public final class InviteCommandHandler implements CommandHandler {
                         Map.of(),
                         presentedForm,
                         Command.INVITE,
-                        "INVITE",
+                        INVITE,
                         List.of(target.get().nickname(), channelName));
         Replies.sendChecked(target.get(), inviteMessage);
     }

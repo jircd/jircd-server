@@ -836,7 +836,7 @@ public final class ConnectionHandler {
                             outputWrapper.get().apply(socket.getOutputStream()),
                             tagRenderer,
                             sendqLimit);
-        } catch (IOException e) {
+        } catch (IOException _) {
             closeQuietly(socket);
             return;
         }
@@ -947,7 +947,7 @@ public final class ConnectionHandler {
             if (!session.lifecycle().isClosing()) {
                 disconnectCleanup.cleanup(session, "Connection reset by peer");
             }
-        } catch (IOException e) {
+        } catch (IOException _) {
             if (!session.lifecycle().isClosing()) {
                 disconnectCleanup.cleanup(session, "Connection reset by peer");
             }
@@ -1033,7 +1033,7 @@ public final class ConnectionHandler {
             while (!session.lifecycle().isClosing()) {
                 try {
                     Thread.sleep(livenessMonitor.nextCheckDelay(LIVENESS_CHECK_TICK));
-                } catch (InterruptedException e) {
+                } catch (InterruptedException _) {
                     Thread.currentThread().interrupt();
                     break;
                 }
@@ -1166,7 +1166,7 @@ public final class ConnectionHandler {
         Message message;
         try {
             message = MessageParser.parse(line);
-        } catch (MalformedMessageException e) {
+        } catch (MalformedMessageException _) {
             Replies.sendFitted(
                     session,
                     serverName.get(),
@@ -1245,7 +1245,7 @@ public final class ConnectionHandler {
     private static void closeQuietly(Socket socket) {
         try {
             socket.close();
-        } catch (IOException ignored) {
+        } catch (IOException _) {
             // best-effort
         }
     }
