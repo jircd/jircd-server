@@ -113,11 +113,20 @@ class WhowasCountTest {
             disconnectUnderNickname(server, "erin");
             disconnectUnderNickname(server, "erin");
 
+            alice.readThroughPong(Duration.ofSeconds(5)); // drain the registration burst
+
             alice.send("WHOWAS erin many");
+            String entry = ":test.jircd.local 314 alice erin erin 127.0.0.1 * erin";
             assertThat(alice.readThroughPong(Duration.ofSeconds(5)))
-                    .filteredOn(line -> line.contains(" 314 ") || line.contains(" 369 "))
-                    .extracting(line -> line.split(" ")[1])
-                    .containsExactly("314", "314", "314", "369");
+                    .satisfiesExactly(
+                            line -> assertThat(line).isEqualTo(entry),
+                            line -> assertThat(line).isEqualTo(entry),
+                            line -> assertThat(line).isEqualTo(entry),
+                            line ->
+                                    assertThat(line)
+                                            .isEqualTo(
+                                                    ":test.jircd.local 369 alice erin :End of WHOWAS"),
+                            line -> assertThat(line).startsWith("PONG "));
         }
     }
 }
