@@ -37,6 +37,8 @@ IRCv3 server in Java 25 (Gradle toolchain, multi-module). The project rules live
 
 - Make code changes in a worktree under `.worktrees/<name>` on its own branch (`fix/issue-N-…`, `triage/issue-N-…`). Other agents work in the main checkout at the same time.
 - Write tests first (constitution, Testing Standards). Commit messages and PRs explain why, and reference the issue (`fixes #N`).
+- Name classes and tests after what they do or check, not after a user story. When a change touches a class or test with a story name (`Story5KickTest`), rename it in the same change, and leave the story-named ones it doesn't touch.
+  - Update the references to the old name, including those in `specs/`. Leave records of past runs (`validation/`, `baseline.md`) as they are.
 - Do not add session links (`Claude-Session:` trailers or claude.ai session URLs) to commits. `Co-Authored-By` attribution is fine; it names the model that wrote the change.
 - Only the coordinating agent commits, and only after the maintainer has reviewed the diff and approved it. Delegated agents never commit, rebase, stash or push.
 - Issues:
