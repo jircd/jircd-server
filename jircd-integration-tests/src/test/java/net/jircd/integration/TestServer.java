@@ -15,6 +15,8 @@
  */
 package net.jircd.integration;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import com.password4j.Password;
 import java.io.IOException;
 import java.net.Socket;
@@ -113,6 +115,20 @@ public final class TestServer implements AutoCloseable {
     private TestServer(JircdServerApplication application, Path configPath) {
         this.application = application;
         this.configPath = configPath;
+    }
+
+    /**
+     * Waits until a departed client's nickname is free again. Disconnect cleanup releases it only
+     * after recording the WHOWAS entry, so the entry is there once this returns. Call it only for a
+     * nickname the client was confirmed to hold, or it can return before the departure.
+     */
+    void awaitNicknameReleased(String nickname) throws InterruptedException {
+        assertThat(
+                        Polling.until(
+                                Duration.ofSeconds(5),
+                                () -> application.nicknameRegistry().lookup(nickname).isEmpty()))
+                .as("nickname %s released by disconnect cleanup within 5s", nickname)
+                .isTrue();
     }
 
     public static TestServer start() throws Exception {

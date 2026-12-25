@@ -37,7 +37,7 @@ class WhowasCountTest {
             client.readUntil(" 001 ", Duration.ofSeconds(5));
             client.send("QUIT :bye");
         }
-        Thread.sleep(200); // let server-side disconnect cleanup (and the WHOWAS recording) complete
+        server.awaitNicknameReleased(nickname);
     }
 
     @Test

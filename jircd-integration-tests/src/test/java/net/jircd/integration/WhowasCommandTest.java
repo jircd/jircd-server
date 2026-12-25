@@ -37,7 +37,7 @@ class WhowasCommandTest {
                 carol.registerAndAwaitWelcome("carol", "carol");
                 carol.send("QUIT :bye");
             }
-            Thread.sleep(200); // let server-side cleanup (and the WHOWAS recording) complete
+            server.awaitNicknameReleased("carol");
 
             bob.send("WHOWAS carol");
             String whowasUser = bob.readUntil("314", Duration.ofSeconds(5));
@@ -59,7 +59,7 @@ class WhowasCommandTest {
 
             admin.send("KILL dave :bye");
             admin.readUntil("NOTICE", Duration.ofSeconds(5));
-            Thread.sleep(200);
+            server.awaitNicknameReleased("dave");
 
             admin.send("WHOWAS dave");
             assertThat(admin.readUntil("314", Duration.ofSeconds(5))).contains("dave");
@@ -105,7 +105,7 @@ class WhowasCommandTest {
                 bob.readUntil("318", Duration.ofSeconds(5)); // RPL_ENDOFWHOIS
                 carol.send("QUIT :bye");
             }
-            Thread.sleep(200);
+            server.awaitNicknameReleased("carol");
 
             bob.send("WHOWAS carol");
             String bobSees = bob.readUntil("314", Duration.ofSeconds(5));
@@ -131,7 +131,7 @@ class WhowasCommandTest {
                 first.readUntil(" 001 ", Duration.ofSeconds(5));
                 first.send("QUIT :bye");
             }
-            Thread.sleep(200);
+            server.awaitNicknameReleased("erin");
 
             try (RawIrcClient second = RawIrcClient.connectPlaintext(server.plaintextPort())) {
                 second.send("NICK erin");
@@ -139,7 +139,7 @@ class WhowasCommandTest {
                 second.readUntil(" 001 ", Duration.ofSeconds(5));
                 second.send("QUIT :bye");
             }
-            Thread.sleep(200);
+            server.awaitNicknameReleased("erin");
 
             alice.send("WHOWAS erin");
             String whowasUser = alice.readUntil("314", Duration.ofSeconds(5));
