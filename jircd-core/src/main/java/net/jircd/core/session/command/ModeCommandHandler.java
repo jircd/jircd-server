@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 import net.jircd.core.extension.ExtensionRegistry;
@@ -159,175 +160,22 @@ public final class ModeCommandHandler implements CommandHandler {
     private void applyChanges(ClientSession session, Channel channel, Message message) {
         // Only the modestring itself (e.g. "+ov-b") goes through ModeStringParser — the value
         // parameters that follow (nicknames, ban masks) are consumed directly from message.params()
-        // below as each parameter-consuming flag is encountered, never re-scanned as mode letters.
+        // as each parameter-consuming flag is encountered, never re-scanned as mode letters.
         List<ModeChange> changes = ModeStringParser.parse(message.params().get(1));
         Collection<ChannelMode> recognized =
                 extensionRegistry.recognizedChannelModes(CoreChannelModes.ALL);
+        Parameters parameters = new Parameters(message.params());
 
         List<ModeChange> applied = new ArrayList<>();
         List<String> appliedParams = new ArrayList<>();
-        int nextParamIndex = 2;
-        int parameterConsumingCount = 0;
-
         for (ModeChange change : changes) {
-            ChannelMode mode = resolve(recognized, change.flag());
-            if (mode == null) {
-                Replies.sendFitted(
-                        session,
-                        serverName.get(),
-                        NumericReply.ERR_UNKNOWNMODE,
-                        List.of(String.valueOf(change.flag())),
-                        "is unknown mode char to me");
+            Optional<Applied> result =
+                    applyChange(session, channel, recognized, change, parameters);
+            if (result.isEmpty()) {
                 break;
-            }
-
-            if (mode.kind() == ChannelMode.Kind.BOOLEAN) {
-                beforeChange.run();
-                if (!applyOrRefuse(
-                        session, channel, new ChannelModeChange.Flag(mode, change.sign() == '+'))) {
-                    break;
-                }
-                applied.add(change);
-                continue;
-            }
-
-            // Unsetting a VALUE_SET_ONLY mode (user-limit) takes no parameter at all, the same
-            // no-parameter shape BOOLEAN unsetting already has; only setting it consumes one,
-            // below.
-            if (mode.kind() == ChannelMode.Kind.VALUE_SET_ONLY && change.sign() == '-') {
-                beforeChange.run();
-                if (!applyOrRefuse(session, channel, new ChannelModeChange.Limit(0))) {
-                    break;
-                }
-                applied.add(change);
-                continue;
-            }
-
-            if (parameterConsumingCount >= maxModesPerCommand.getAsInt()) {
-                break; // silent stop — no reply beyond the echo of what was applied so far
-            }
-            if (nextParamIndex >= message.params().size()) {
-                Replies.sendFitted(
-                        session,
-                        serverName.get(),
-                        NumericReply.ERR_NEEDMOREPARAMS,
-                        List.of("MODE"),
-                        "Not enough parameters");
-                break;
-            }
-            String rawParam = message.params().get(nextParamIndex++);
-            parameterConsumingCount++;
-
-            String appliedParam;
-            if (mode.kind() == ChannelMode.Kind.MEMBER) {
-                var target = channel.findMember(rawParam);
-                if (target.isEmpty()) {
-                    // The same nickname-registry-existence check
-                    // WHOIS/KILL already do: 401 for "not connected anywhere", 441 only once it's
-                    // confirmed the nickname exists but isn't a member of THIS channel.
-                    if (nicknameRegistry.lookup(rawParam).isEmpty()) {
-                        Replies.sendFitted(
-                                session,
-                                serverName.get(),
-                                NumericReply.ERR_NOSUCHNICK,
-                                List.of(rawParam),
-                                "No such nick/channel");
-                    } else {
-                        Replies.sendFitted(
-                                session,
-                                serverName.get(),
-                                NumericReply.ERR_USERNOTINCHANNEL,
-                                List.of(rawParam),
-                                "They aren't on that channel");
-                    }
-                    break;
-                }
-                beforeChange.run();
-                ChannelModeChange.Privilege privilege =
-                        new ChannelModeChange.Privilege(
-                                target.get(), privilegeOf(mode), change.sign() == '+');
-                // A member's already-unset privilege is still a valid, echoable revoke.
-                Channel.ModeChangeResult result = channel.applyAsOperator(session, privilege);
-                if (result == Channel.ModeChangeResult.NOT_OPERATOR) {
-                    refuse(session, channel);
-                    break;
-                }
-                if (result == Channel.ModeChangeResult.NOT_A_MEMBER) {
-                    Replies.sendFitted(
-                            session,
-                            serverName.get(),
-                            NumericReply.ERR_USERNOTINCHANNEL,
-                            List.of(rawParam),
-                            "They aren't on that channel");
-                    break;
-                }
-                appliedParam = target.get().nickname();
-            } else if (mode.kind() == ChannelMode.Kind.VALUE_SET_ONLY) {
-                // +l <n>; -l never reaches here (handled above, no parameter). An invalid
-                // (non-numeric or non-positive) value is silently ignored — no crash, no error
-                // reply, the same "silently ignored" outcome irctest's own testLimitInvalidValues
-                // explicitly accepts as valid server behavior.
-                int limit;
-                try {
-                    limit = Integer.parseInt(rawParam);
-                } catch (NumberFormatException _) {
-                    break;
-                }
-                if (limit <= 0) {
-                    break;
-                }
-                beforeChange.run();
-                if (!applyOrRefuse(session, channel, new ChannelModeChange.Limit(limit))) {
-                    break;
-                }
-                appliedParam = rawParam;
-            } else if (mode.kind() == ChannelMode.Kind.VALUE_ALWAYS) {
-                // +k/-k both always take a parameter; -k's value is never checked against the
-                // current key (the same "don't require re-proving what you're removing" precedent
-                // -b <mask> already sets). A +k value that's empty or contains a space can never be
-                // supplied back via JOIN's own space-delimited key grammar (RFC 2812's key grammar
-                // excludes both), so it's silently ignored rather than applied — the same "silently
-                // ignored" outcome irctest's own testKeyValidation explicitly accepts, and the only
-                // way to avoid setting a channel key nobody could ever join with again.
-                if (change.sign() == '+' && (rawParam.isEmpty() || rawParam.indexOf(' ') >= 0)) {
-                    break;
-                }
-                beforeChange.run();
-                String newKey = change.sign() == '+' ? rawParam : null;
-                if (!applyOrRefuse(session, channel, new ChannelModeChange.Key(newKey))) {
-                    break;
-                }
-                appliedParam = rawParam;
-            } else {
-                // All mask lists share normalization, limits and operator checks.
-                String normalized = NickMask.normalize(rawParam);
-                beforeChange.run();
-                if (change.sign() == '+') {
-                    BanEntry entry = new BanEntry(normalized, session.nickname(), Instant.now());
-                    Channel.ModeChangeResult result =
-                            channel.applyAsOperator(
-                                    session, new ChannelModeChange.ListAdd(mode, entry));
-                    if (result == Channel.ModeChangeResult.NOT_OPERATOR) {
-                        refuse(session, channel);
-                        break;
-                    }
-                    if (result == Channel.ModeChangeResult.BAN_LIST_FULL) {
-                        Replies.sendFitted(
-                                session,
-                                serverName.get(),
-                                NumericReply.ERR_BANLISTFULL,
-                                List.of(channel.name(), normalized),
-                                "Channel list is full (+" + mode.flag() + ")");
-                        break;
-                    }
-                } else if (!applyOrRefuse(
-                        session, channel, new ChannelModeChange.ListRemove(mode, normalized))) {
-                    break;
-                }
-                appliedParam = normalized;
             }
             applied.add(change);
-            appliedParams.add(appliedParam);
+            result.get().parameter().ifPresent(appliedParams::add);
         }
 
         if (!applied.isEmpty()) {
@@ -335,14 +183,195 @@ public final class ModeCommandHandler implements CommandHandler {
         }
     }
 
-    // Applies a change that can only be refused for lack of operator status; true if applied.
-    private boolean applyOrRefuse(
-            ClientSession session, Channel channel, ChannelModeChange change) {
+    // Applies one change; empty means the command stops here, after any error reply.
+    private Optional<Applied> applyChange(
+            ClientSession session,
+            Channel channel,
+            Collection<ChannelMode> recognized,
+            ModeChange change,
+            Parameters parameters) {
+        ChannelMode mode = resolve(recognized, change.flag());
+        if (mode == null) {
+            Replies.sendFitted(
+                    session,
+                    serverName.get(),
+                    NumericReply.ERR_UNKNOWNMODE,
+                    List.of(String.valueOf(change.flag())),
+                    "is unknown mode char to me");
+            return Optional.empty();
+        }
+        if (mode.kind() == ChannelMode.Kind.BOOLEAN) {
+            return applyFlag(session, channel, mode, change.sign());
+        }
+        // Unsetting a VALUE_SET_ONLY mode (user-limit) takes no parameter at all, the same
+        // no-parameter shape BOOLEAN unsetting already has; only setting it consumes one.
+        if (mode.kind() == ChannelMode.Kind.VALUE_SET_ONLY && change.sign() == '-') {
+            return clearLimit(session, channel);
+        }
+        return takeParameter(session, parameters)
+                .flatMap(rawParam ->
+                        applyWithParameter(session, channel, mode, change.sign(), rawParam));
+    }
+
+    // Consumes and counts the next parameter, whether or not its change is then accepted.
+    private Optional<String> takeParameter(ClientSession session, Parameters parameters) {
+        if (parameters.consumed() >= maxModesPerCommand.getAsInt()) {
+            return Optional.empty(); // silent stop — no reply beyond the echo of what was applied
+        }
+        if (!parameters.hasNext()) {
+            Replies.sendFitted(
+                    session,
+                    serverName.get(),
+                    NumericReply.ERR_NEEDMOREPARAMS,
+                    List.of("MODE"),
+                    "Not enough parameters");
+            return Optional.empty();
+        }
+        return Optional.of(parameters.next());
+    }
+
+    private Optional<Applied> applyWithParameter(
+            ClientSession session, Channel channel, ChannelMode mode, char sign, String rawParam) {
+        return switch (mode.kind()) {
+            case MEMBER -> applyPrivilege(session, channel, mode, sign, rawParam);
+            // +l <n>; -l never reaches here (it takes no parameter).
+            case VALUE_SET_ONLY -> applyLimit(session, channel, rawParam);
+            case VALUE_ALWAYS -> applyKey(session, channel, sign, rawParam);
+            // All mask lists share normalization, limits and operator checks.
+            default -> applyMask(session, channel, mode, sign, rawParam);
+        };
+    }
+
+    private Optional<Applied> applyFlag(
+            ClientSession session, Channel channel, ChannelMode mode, char sign) {
+        beforeChange.run();
+        return applyAsOperator(
+                session, channel, new ChannelModeChange.Flag(mode, sign == '+'), Applied.BARE);
+    }
+
+    private Optional<Applied> clearLimit(ClientSession session, Channel channel) {
+        beforeChange.run();
+        return applyAsOperator(session, channel, new ChannelModeChange.Limit(0), Applied.BARE);
+    }
+
+    private Optional<Applied> applyPrivilege(
+            ClientSession session, Channel channel, ChannelMode mode, char sign, String rawParam) {
+        var target = channel.findMember(rawParam);
+        if (target.isEmpty()) {
+            // The same nickname-registry-existence check WHOIS/KILL already do: 401 for "not
+            // connected anywhere", 441 only once it's confirmed the nickname exists but isn't a
+            // member of THIS channel.
+            if (nicknameRegistry.lookup(rawParam).isEmpty()) {
+                Replies.sendFitted(
+                        session,
+                        serverName.get(),
+                        NumericReply.ERR_NOSUCHNICK,
+                        List.of(rawParam),
+                        "No such nick/channel");
+            } else {
+                sendNotOnChannel(session, rawParam);
+            }
+            return Optional.empty();
+        }
+        beforeChange.run();
+        ChannelModeChange.Privilege privilege =
+                new ChannelModeChange.Privilege(target.get(), privilegeOf(mode), sign == '+');
+        // A member's already-unset privilege is still a valid, echoable revoke.
+        Channel.ModeChangeResult result = channel.applyAsOperator(session, privilege);
+        if (result == Channel.ModeChangeResult.NOT_OPERATOR) {
+            refuse(session, channel);
+            return Optional.empty();
+        }
+        if (result == Channel.ModeChangeResult.NOT_A_MEMBER) {
+            sendNotOnChannel(session, rawParam);
+            return Optional.empty();
+        }
+        return Optional.of(Applied.with(target.get().nickname()));
+    }
+
+    private void sendNotOnChannel(ClientSession session, String nickname) {
+        Replies.sendFitted(
+                session,
+                serverName.get(),
+                NumericReply.ERR_USERNOTINCHANNEL,
+                List.of(nickname),
+                "They aren't on that channel");
+    }
+
+    // An invalid (non-numeric or non-positive) value is silently ignored — no crash, no error
+    // reply, the same "silently ignored" outcome irctest's own testLimitInvalidValues explicitly
+    // accepts as valid server behavior.
+    private Optional<Applied> applyLimit(ClientSession session, Channel channel, String rawParam) {
+        int limit;
+        try {
+            limit = Integer.parseInt(rawParam);
+        } catch (NumberFormatException _) {
+            return Optional.empty();
+        }
+        if (limit <= 0) {
+            return Optional.empty();
+        }
+        beforeChange.run();
+        return applyAsOperator(
+                session, channel, new ChannelModeChange.Limit(limit), Applied.with(rawParam));
+    }
+
+    // +k/-k both always take a parameter; -k's value is never checked against the current key (the
+    // same "don't require re-proving what you're removing" precedent -b <mask> already sets). A +k
+    // value that's empty or contains a space can never be supplied back via JOIN's own
+    // space-delimited key grammar (RFC 2812's key grammar excludes both), so it's silently ignored
+    // rather than applied — the same "silently ignored" outcome irctest's own testKeyValidation
+    // explicitly accepts, and the only way to avoid setting a channel key nobody could ever join
+    // with again.
+    private Optional<Applied> applyKey(
+            ClientSession session, Channel channel, char sign, String rawParam) {
+        if (sign == '+' && (rawParam.isEmpty() || rawParam.indexOf(' ') >= 0)) {
+            return Optional.empty();
+        }
+        beforeChange.run();
+        String newKey = sign == '+' ? rawParam : null;
+        return applyAsOperator(
+                session, channel, new ChannelModeChange.Key(newKey), Applied.with(rawParam));
+    }
+
+    private Optional<Applied> applyMask(
+            ClientSession session, Channel channel, ChannelMode mode, char sign, String rawParam) {
+        String normalized = NickMask.normalize(rawParam);
+        beforeChange.run();
+        if (sign != '+') {
+            return applyAsOperator(
+                    session,
+                    channel,
+                    new ChannelModeChange.ListRemove(mode, normalized),
+                    Applied.with(normalized));
+        }
+        BanEntry entry = new BanEntry(normalized, session.nickname(), Instant.now());
+        Channel.ModeChangeResult result =
+                channel.applyAsOperator(session, new ChannelModeChange.ListAdd(mode, entry));
+        if (result == Channel.ModeChangeResult.NOT_OPERATOR) {
+            refuse(session, channel);
+            return Optional.empty();
+        }
+        if (result == Channel.ModeChangeResult.BAN_LIST_FULL) {
+            Replies.sendFitted(
+                    session,
+                    serverName.get(),
+                    NumericReply.ERR_BANLISTFULL,
+                    List.of(channel.name(), normalized),
+                    "Channel list is full (+" + mode.flag() + ")");
+            return Optional.empty();
+        }
+        return Optional.of(Applied.with(normalized));
+    }
+
+    // Applies a change that can only be refused for lack of operator status.
+    private Optional<Applied> applyAsOperator(
+            ClientSession session, Channel channel, ChannelModeChange change, Applied applied) {
         if (channel.applyAsOperator(session, change) == Channel.ModeChangeResult.NOT_OPERATOR) {
             refuse(session, channel);
-            return false;
+            return Optional.empty();
         }
-        return true;
+        return Optional.of(applied);
     }
 
     private static Channel.MemberPrivilege privilegeOf(ChannelMode mode) {
@@ -387,22 +416,7 @@ public final class ModeCommandHandler implements CommandHandler {
         StringBuilder letters = new StringBuilder("+");
         List<String> values = new ArrayList<>();
         for (ChannelMode mode : recognized) {
-            if (mode.kind() == ChannelMode.Kind.LIST || mode.kind() == ChannelMode.Kind.MEMBER) {
-                continue;
-            }
-            if (mode.kind() == ChannelMode.Kind.BOOLEAN) {
-                if (channel.activeModes().contains(mode)) {
-                    letters.append(mode.flag());
-                }
-            } else if (mode.kind() == ChannelMode.Kind.VALUE_SET_ONLY) {
-                if (channel.memberLimit() > 0) {
-                    letters.append(mode.flag());
-                    values.add(String.valueOf(channel.memberLimit()));
-                }
-            } else if (mode.kind() == ChannelMode.Kind.VALUE_ALWAYS && channel.key() != null) {
-                letters.append(mode.flag());
-                values.add(channel.key());
-            }
+            appendIfActive(channel, mode, letters, values);
         }
         List<String> params = new ArrayList<>();
         params.add(channel.name());
@@ -419,6 +433,32 @@ public final class ModeCommandHandler implements CommandHandler {
                 NumericReply.RPL_CHANNELCREATED,
                 channel.name(),
                 String.valueOf(channel.createdAt().getEpochSecond()));
+    }
+
+    // Adds the mode's letter, and its value if it carries one, when it is set on the channel.
+    private static void appendIfActive(
+            Channel channel, ChannelMode mode, StringBuilder letters, List<String> values) {
+        if (!isActive(channel, mode)) {
+            return;
+        }
+        letters.append(mode.flag());
+        switch (mode.kind()) {
+            case VALUE_SET_ONLY -> values.add(String.valueOf(channel.memberLimit()));
+            case VALUE_ALWAYS -> values.add(channel.key());
+            case BOOLEAN, LIST, MEMBER -> {
+                // No value to report.
+            }
+        }
+    }
+
+    private static boolean isActive(Channel channel, ChannelMode mode) {
+        return switch (mode.kind()) {
+            case BOOLEAN -> channel.activeModes().contains(mode);
+            case VALUE_SET_ONLY -> channel.memberLimit() > 0;
+            case VALUE_ALWAYS -> channel.key() != null;
+            // Not part of 324: these have their own query forms.
+            case LIST, MEMBER -> false;
+        };
     }
 
     private void sendMaskList(ClientSession session, Channel channel, ChannelMode mode) {
@@ -465,5 +505,40 @@ public final class ModeCommandHandler implements CommandHandler {
         String presentedForm = PresentedIdentity.presentedForm(session, extensionRegistry);
         Message echo = new Message(Map.of(), presentedForm, Command.MODE, "MODE", params);
         Recipients.deliver(channel.members(), echo);
+    }
+
+    /** The value parameters after the modestring, and how many of them have been consumed. */
+    private static final class Parameters {
+
+        private static final int FIRST = 2;
+
+        private final List<String> params;
+        private int consumed;
+
+        Parameters(List<String> params) {
+            this.params = params;
+        }
+
+        int consumed() {
+            return consumed;
+        }
+
+        boolean hasNext() {
+            return FIRST + consumed < params.size();
+        }
+
+        String next() {
+            return params.get(FIRST + consumed++);
+        }
+    }
+
+    /** A change that took effect, with the parameter to echo for it, if it has one. */
+    private record Applied(Optional<String> parameter) {
+
+        static final Applied BARE = new Applied(Optional.empty());
+
+        static Applied with(String parameter) {
+            return new Applied(Optional.of(parameter));
+        }
     }
 }
