@@ -48,7 +48,7 @@ class BatchExtensionTest {
 
     BatchExtensionTest() {
         extensions.register(new BatchExtension());
-        extensions.enable(BatchExtension.ID);
+        extensions.enable(BatchExtension.CAPABILITY_ID);
     }
 
     private static ClientSession session(String... negotiated) {
@@ -232,7 +232,7 @@ class BatchExtensionTest {
         try (SessionWriter writer =
                 new SessionWriter(recipient, out, new CapabilityTagRenderer(extensions))) {
             writer.enqueueGroup("t", List.of(), List.of(privmsg("#c", "x")));
-            extensions.disable(BatchExtension.ID);
+            extensions.disable(BatchExtension.CAPABILITY_ID);
         }
         String[] lines = lines(out);
         assertThat(lines).hasSize(3);
@@ -241,7 +241,7 @@ class BatchExtensionTest {
 
     @Test
     void withoutTheProviderGroupsAreSentPlain() {
-        extensions.disable(BatchExtension.ID);
+        extensions.disable(BatchExtension.CAPABILITY_ID);
         String[] lines = send(session(BATCH, TAGS), "t", List.of(), privmsg("#c", "x"));
         assertThat(lines).hasSize(1);
         assertThat(lines[0]).doesNotContain("BATCH");

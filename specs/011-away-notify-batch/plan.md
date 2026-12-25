@@ -122,7 +122,7 @@ jircd-core/
 jircd-capabilities/
 ├── away-notify/                            # NEW module — package
 │   └── src/main/java/net/jircd/capabilities/awaynotify/
-│       └── AwayNotifyExtension.java        # NEW — AbstractCapabilityExtension, ID
+│       └── AwayNotifyExtension.java        # NEW — AbstractCapabilityExtension, CAPABILITY_ID
 │                                            # "away-notify", no hook overrides (the fan-out
 │                                            # itself lives in AwayCommandHandler, matching how
 │                                            # NICK's broadcast has no capability-extension of
@@ -132,7 +132,7 @@ jircd-capabilities/
 │
 └── batch/                                  # NEW module
     └── src/main/java/net/jircd/capabilities/batch/
-        └── BatchExtension.java             # NEW — AbstractCapabilityExtension, ID "batch",
+        └── BatchExtension.java             # NEW — AbstractCapabilityExtension, CAPABILITY_ID "batch",
                                              # no hook overrides (SessionWriter.enqueueBatch
                                              # does its own capability check directly, the same
                                              # message-tags-hardcoded-string precedent

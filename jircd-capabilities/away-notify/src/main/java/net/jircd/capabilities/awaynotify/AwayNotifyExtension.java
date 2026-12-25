@@ -40,10 +40,10 @@ import net.jircd.protocol.MessageSerializer;
  */
 public final class AwayNotifyExtension extends AbstractCapabilityExtension {
 
-    public static final String ID = CapabilityName.AWAY_NOTIFY;
+    public static final String CAPABILITY_ID = CapabilityName.AWAY_NOTIFY;
 
     public AwayNotifyExtension() {
-        super(ID);
+        super(CAPABILITY_ID);
     }
 
     @Override

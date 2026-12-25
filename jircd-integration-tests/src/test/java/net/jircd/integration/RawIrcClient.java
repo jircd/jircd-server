@@ -272,7 +272,7 @@ public final class RawIrcClient implements AutoCloseable {
             while ((line = readWireLine()) != null) {
                 lines.add(line);
             }
-        } catch (java.net.SocketTimeoutException expected) {
+        } catch (java.net.SocketTimeoutException _) {
             // expected: we're only reading for a bounded window
         }
         return lines;
@@ -305,11 +305,16 @@ public final class RawIrcClient implements AutoCloseable {
     private static final class TrustAllTrustManager implements X509TrustManager {
         @Override
         public void checkClientTrusted(
-                java.security.cert.X509Certificate[] chain, String authType) {}
+                java.security.cert.X509Certificate[] chain, String authType) {
+            // Never called: JSSE checks client certificates only on the server side of TLS.
+        }
 
         @Override
         public void checkServerTrusted(
-                java.security.cert.X509Certificate[] chain, String authType) {}
+                java.security.cert.X509Certificate[] chain, String authType) {
+            // Accepts any certificate on purpose: the servers under test present test certificates
+            // that the JDK does not trust.
+        }
 
         @Override
         public java.security.cert.X509Certificate[] getAcceptedIssuers() {

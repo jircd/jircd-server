@@ -252,7 +252,7 @@ public final class DisconnectCleanup {
             // same live-vs-cached distinction that section already establishes for a
             // still-connected session doesn't apply here; there's no "live" state left to check
             // once this session is gone).
-            whowasHistory.record(
+            whowasHistory.add(
                     new WhowasEntry(
                             session.nickname(),
                             session.ident(),

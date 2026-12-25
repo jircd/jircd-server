@@ -17,6 +17,8 @@ package net.jircd.core.config;
 
 import java.net.InetAddress;
 import java.nio.file.Path;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -66,6 +68,12 @@ public record ServerConfiguration(
         Logging logging) {
 
     public ServerConfiguration {
+        // Not Map.copyOf: startup enables providers in the maps' entry order.
+        capabilityStates = Collections.unmodifiableMap(new LinkedHashMap<>(capabilityStates));
+        serverExtensionStates =
+                Collections.unmodifiableMap(new LinkedHashMap<>(serverExtensionStates));
+        listeners = List.copyOf(listeners);
+        administratorCredentials = List.copyOf(administratorCredentials);
         connectionLimitOverrides = List.copyOf(connectionLimitOverrides);
     }
 

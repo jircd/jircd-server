@@ -83,7 +83,7 @@ class Story1DisconnectCleanupTest {
             alice.send("QUIT");
             String quitLine = bob.readUntil("QUIT", Duration.ofSeconds(5));
             assertThat(quitLine).contains("QUIT :");
-            assertThat(quitLine.endsWith("QUIT :")).isFalse(); // reason is present, not blank
+            assertThat(quitLine).doesNotEndWith("QUIT :"); // reason is present, not blank
         }
     }
 

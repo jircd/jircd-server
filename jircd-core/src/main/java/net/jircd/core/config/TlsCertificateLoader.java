@@ -258,7 +258,7 @@ public final class TlsCertificateLoader {
         PKCS8EncodedKeySpec keySpec = new PKCS8EncodedKeySpec(der);
         try {
             return KeyFactory.getInstance("RSA").generatePrivate(keySpec);
-        } catch (InvalidKeySpecException e) {
+        } catch (InvalidKeySpecException _) {
             return KeyFactory.getInstance("EC").generatePrivate(keySpec);
         }
     }

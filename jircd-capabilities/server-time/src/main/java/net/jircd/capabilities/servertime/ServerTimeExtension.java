@@ -31,7 +31,7 @@ import net.jircd.protocol.CapabilityName;
  */
 public final class ServerTimeExtension extends AbstractCapabilityExtension {
 
-    public static final String ID = CapabilityName.SERVER_TIME;
+    public static final String CAPABILITY_ID = CapabilityName.SERVER_TIME;
 
     private static final String TIME_TAG = "time";
 
@@ -40,7 +40,7 @@ public final class ServerTimeExtension extends AbstractCapabilityExtension {
             DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'").withZone(ZoneOffset.UTC);
 
     public ServerTimeExtension() {
-        super(ID);
+        super(CAPABILITY_ID);
     }
 
     /** {@code time=} plus the 24-byte timestamp; no character in it needs tag escaping. */

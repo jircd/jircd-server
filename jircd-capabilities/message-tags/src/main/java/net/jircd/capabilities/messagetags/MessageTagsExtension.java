@@ -42,7 +42,7 @@ import net.jircd.protocol.Command;
  */
 public final class MessageTagsExtension extends AbstractCapabilityExtension {
 
-    public static final String ID = CapabilityName.MESSAGE_TAGS;
+    public static final String CAPABILITY_ID = CapabilityName.MESSAGE_TAGS;
 
     private static final String MSGID_TAG = "msgid";
 
@@ -52,7 +52,7 @@ public final class MessageTagsExtension extends AbstractCapabilityExtension {
     private final AtomicReference<ServerContext> context = new AtomicReference<>();
 
     public MessageTagsExtension() {
-        super(ID);
+        super(CAPABILITY_ID);
     }
 
     @Override

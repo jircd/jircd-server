@@ -93,7 +93,7 @@ public final class WhowasCommandHandler implements CommandHandler {
     private static int parseCount(String raw) {
         try {
             return Integer.parseInt(raw);
-        } catch (NumberFormatException e) {
+        } catch (NumberFormatException _) {
             return 0; // a malformed count is treated the same as a non-positive one — full search
         }
     }

@@ -117,7 +117,7 @@ class GrandfatheredReplyTest {
     void whowasSkipsImpossibleIdentityAndStillCloses() throws Exception {
         WhowasHistory history = new WhowasHistory(() -> 10);
         String nick = "n".repeat(240);
-        history.record(
+        history.add(
                 new WhowasEntry(
                         nick, "ident", "host.example", "host.example", "real", Instant.EPOCH));
         try (Warnings warnings = new Warnings()) {

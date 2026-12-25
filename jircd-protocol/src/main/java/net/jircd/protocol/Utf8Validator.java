@@ -38,7 +38,7 @@ public final class Utf8Validator {
         try {
             decoder.decode(ByteBuffer.wrap(bytes));
             return true;
-        } catch (CharacterCodingException e) {
+        } catch (CharacterCodingException _) {
             return false;
         }
     }

@@ -32,9 +32,9 @@ class WhowasHistoryTest {
         WhowasHistory history = new WhowasHistory(() -> 2);
         Instant t0 = Instant.parse("2026-08-19T00:00:00Z");
 
-        history.record(entry("alice", t0));
-        history.record(entry("bob", t0.plusSeconds(1)));
-        history.record(entry("carol", t0.plusSeconds(2))); // evicts alice's entry
+        history.add(entry("alice", t0));
+        history.add(entry("bob", t0.plusSeconds(1)));
+        history.add(entry("carol", t0.plusSeconds(2))); // evicts alice's entry
 
         assertThat(history.mostRecentFor("alice")).isEmpty();
         assertThat(history.mostRecentFor("bob")).isPresent();
@@ -46,9 +46,8 @@ class WhowasHistoryTest {
         WhowasHistory history = new WhowasHistory(() -> 10);
         Instant t0 = Instant.parse("2026-08-19T00:00:00Z");
 
-        history.record(
-                new WhowasEntry("alice", "old-ident", "old.host", "old.host", "Old Name", t0));
-        history.record(
+        history.add(new WhowasEntry("alice", "old-ident", "old.host", "old.host", "Old Name", t0));
+        history.add(
                 new WhowasEntry(
                         "alice",
                         "new-ident",
@@ -72,7 +71,7 @@ class WhowasHistoryTest {
     @Test
     void lookupIsCaseInsensitive() {
         WhowasHistory history = new WhowasHistory(() -> 10);
-        history.record(entry("Alice", Instant.parse("2026-08-19T00:00:00Z")));
+        history.add(entry("Alice", Instant.parse("2026-08-19T00:00:00Z")));
 
         assertThat(history.mostRecentFor("alice")).isPresent();
         assertThat(history.mostRecentFor("ALICE")).isPresent();
@@ -83,9 +82,9 @@ class WhowasHistoryTest {
         WhowasHistory history = new WhowasHistory(() -> 10);
         Instant t0 = Instant.parse("2026-08-19T00:00:00Z");
 
-        history.record(entry("erin", t0));
-        history.record(entry("erin", t0.plusSeconds(1)));
-        history.record(entry("erin", t0.plusSeconds(2)));
+        history.add(entry("erin", t0));
+        history.add(entry("erin", t0.plusSeconds(1)));
+        history.add(entry("erin", t0.plusSeconds(2)));
 
         var result = history.mostRecentNFor("erin", 2);
         assertThat(result).hasSize(2);
@@ -98,9 +97,9 @@ class WhowasHistoryTest {
         WhowasHistory history = new WhowasHistory(() -> 10);
         Instant t0 = Instant.parse("2026-08-19T00:00:00Z");
 
-        history.record(entry("erin", t0));
-        history.record(entry("erin", t0.plusSeconds(1)));
-        history.record(entry("erin", t0.plusSeconds(2)));
+        history.add(entry("erin", t0));
+        history.add(entry("erin", t0.plusSeconds(1)));
+        history.add(entry("erin", t0.plusSeconds(2)));
 
         assertThat(history.mostRecentNFor("erin", 0)).hasSize(3);
         assertThat(history.mostRecentNFor("erin", -1)).hasSize(3);

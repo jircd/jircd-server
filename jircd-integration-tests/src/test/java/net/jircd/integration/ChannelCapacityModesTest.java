@@ -112,6 +112,32 @@ class ChannelCapacityModesTest {
     }
 
     @Test
+    void aNonNumericLimitIsSilentlyIgnoredNotApplied() throws Exception {
+        try (TestServer server = TestServer.start();
+                RawIrcClient chanop = RawIrcClient.connectPlaintext(server.plaintextPort());
+                RawIrcClient user2 = RawIrcClient.connectPlaintext(server.plaintextPort())) {
+
+            chanop.registerAndAwaitWelcome("chanop", "chanop");
+            chanop.send("JOIN #chan");
+            chanop.readUntil("366", Duration.ofSeconds(5));
+
+            chanop.send("MODE #chan +l many");
+            assertThat(chanop.readThroughPong(Duration.ofSeconds(5)))
+                    .singleElement()
+                    .asString()
+                    .startsWith("PONG ");
+
+            chanop.send("MODE #chan");
+            String modes = chanop.readUntil(" 324 ", Duration.ofSeconds(5));
+            assertThat(modes.substring(modes.indexOf("#chan"))).doesNotContain("l");
+
+            user2.registerAndAwaitWelcome("user2", "user2");
+            user2.send("JOIN #chan");
+            assertThat(user2.readUntil("353", Duration.ofSeconds(5))).contains("#chan");
+        }
+    }
+
+    @Test
     void aPendingInvitationExemptsAJoinFromBothTheLimitAndTheKeyAtOnce() throws Exception {
         try (TestServer server = TestServer.start();
                 RawIrcClient chanop = RawIrcClient.connectPlaintext(server.plaintextPort());

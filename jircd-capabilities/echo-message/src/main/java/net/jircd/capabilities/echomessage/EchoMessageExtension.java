@@ -31,10 +31,10 @@ import net.jircd.protocol.CapabilityName;
  */
 public final class EchoMessageExtension extends AbstractCapabilityExtension {
 
-    public static final String ID = CapabilityName.ECHO_MESSAGE;
+    public static final String CAPABILITY_ID = CapabilityName.ECHO_MESSAGE;
 
     public EchoMessageExtension() {
-        super(ID);
+        super(CAPABILITY_ID);
     }
 
     @Override

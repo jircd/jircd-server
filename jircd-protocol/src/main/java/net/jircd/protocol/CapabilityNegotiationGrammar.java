@@ -52,7 +52,7 @@ public final class CapabilityNegotiationGrammar {
         String token = message.params().getFirst().toUpperCase(Locale.ROOT);
         try {
             return Subcommand.valueOf(token);
-        } catch (IllegalArgumentException e) {
+        } catch (IllegalArgumentException _) {
             return null;
         }
     }

@@ -77,6 +77,9 @@ final class TagmsgCommandHandler implements CommandHandler {
                 message.tags(),
                 recipients,
                 // FR-021: nothing to render for a client without message-tags negotiated.
-                recipient -> recipient.negotiatedCapabilities().contains(MessageTagsExtension.ID));
+                recipient ->
+                        recipient
+                                .negotiatedCapabilities()
+                                .contains(MessageTagsExtension.CAPABILITY_ID));
     }
 }

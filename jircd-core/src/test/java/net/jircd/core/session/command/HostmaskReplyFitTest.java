@@ -150,7 +150,7 @@ class HostmaskReplyFitTest {
         asker.replaceNegotiatedCapabilities(List.of(CapabilityName.MULTI_PREFIX));
         String presentedHost = "h".repeat(ServerConfiguration.PRESENTED_HOST_MAX_BYTES);
         WhowasHistory history = new WhowasHistory(() -> 10);
-        history.record(
+        history.add(
                 new WhowasEntry(
                         "w".repeat(nick),
                         owner.ident(),

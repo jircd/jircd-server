@@ -36,7 +36,8 @@ final class AdminPrivilege {
 
     static boolean isAuthorized(ClientSession session, ExtensionRegistry extensionRegistry) {
         return session.isAdministrator()
-                && extensionRegistry.stateOf(AdminExtension.ID) == Extension.State.ENABLED;
+                && extensionRegistry.stateOf(AdminExtension.EXTENSION_ID)
+                        == Extension.State.ENABLED;
     }
 
     /**

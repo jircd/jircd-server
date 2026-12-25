@@ -102,4 +102,22 @@ class WhowasCountTest {
             assertThat(alice.readLine()).contains("369");
         }
     }
+
+    @Test
+    void aNonNumericCountReturnsEveryRetainedEntry() throws Exception {
+        try (TestServer server = TestServer.start();
+                RawIrcClient alice = RawIrcClient.connectPlaintext(server.plaintextPort())) {
+            alice.registerAndAwaitWelcome("alice", "alice");
+
+            disconnectUnderNickname(server, "erin");
+            disconnectUnderNickname(server, "erin");
+            disconnectUnderNickname(server, "erin");
+
+            alice.send("WHOWAS erin many");
+            assertThat(alice.readThroughPong(Duration.ofSeconds(5)))
+                    .filteredOn(line -> line.contains(" 314 ") || line.contains(" 369 "))
+                    .extracting(line -> line.split(" ")[1])
+                    .containsExactly("314", "314", "314", "369");
+        }
+    }
 }

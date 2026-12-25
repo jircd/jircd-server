@@ -30,13 +30,13 @@ import net.jircd.protocol.Command;
  */
 public final class AdminExtension implements ServerExtension {
 
-    public static final String ID = "admin";
+    public static final String EXTENSION_ID = "admin";
 
     private final OperAttemptTracker attempts = new OperAttemptTracker(Clock.systemUTC(), 10_000);
 
     @Override
     public String id() {
-        return ID;
+        return EXTENSION_ID;
     }
 
     @Override
@@ -86,5 +86,9 @@ public final class AdminExtension implements ServerExtension {
     }
 
     @Override
-    public void stop() {}
+    public void stop() {
+        // Nothing to release. The command handlers stay registered on purpose: all but OPER reject
+        // callers while this extension is not enabled (see AdminPrivilege), and the OPER lockout
+        // windows must survive a disable.
+    }
 }

@@ -57,7 +57,7 @@ class EchoMessageExtensionTest {
 
     EchoMessageExtensionTest() {
         extensions.register(new EchoMessageExtension());
-        extensions.enable(EchoMessageExtension.ID);
+        extensions.enable(EchoMessageExtension.CAPABILITY_ID);
     }
 
     @AfterEach
@@ -70,7 +70,8 @@ class EchoMessageExtensionTest {
                 new ClientSession(nick, "host.example", RateLimitBucket.withDefaults());
         session.setNickname(nick);
         session.setIdent("ident");
-        if (echo) session.replaceNegotiatedCapabilities(List.of(EchoMessageExtension.ID));
+        if (echo)
+            session.replaceNegotiatedCapabilities(List.of(EchoMessageExtension.CAPABILITY_ID));
         nicknames.claim(nick, session);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         outputs.put(session, out);
