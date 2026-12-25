@@ -22,12 +22,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import net.jircd.core.config.ConfigurationException;
 import net.jircd.core.extension.Extension;
+import net.jircd.core.testing.LogCapture;
 import net.jircd.server.JircdServerApplication;
 import net.jircd.server.SighupReloadHandler;
 import org.junit.jupiter.api.Test;
 import sun.misc.Signal;
 
-class Story4InvalidConfigTest {
+class InvalidConfigurationTest {
 
     @Test
     void unknownCapabilityIdRejectedAtStartup() throws Exception {
@@ -65,7 +66,8 @@ class Story4InvalidConfigTest {
 
     @Test
     void invalidSighupReloadLeavesServerRunningOnPreviousConfig() throws Exception {
-        try (TestServer server = TestServer.start(TestServer.ALL_CAPABILITIES_ENABLED_YAML)) {
+        try (TestServer server = TestServer.start(TestServer.ALL_CAPABILITIES_ENABLED_YAML);
+                LogCapture logs = new LogCapture(SighupReloadHandler.class)) {
             SighupReloadHandler.install(server.application);
 
             Files.writeString(
@@ -77,10 +79,14 @@ class Story4InvalidConfigTest {
                             """);
             Signal.raise(new Signal("HUP"));
 
-            // A failed reload logs and leaves prior state untouched — settle briefly, then confirm
-            // the previously-valid configuration (all three capabilities enabled) is still in
-            // effect.
-            Thread.sleep(300);
+            // Wait for the rejection itself. It names this server's own config file, so a reload
+            // logged by anything else cannot satisfy it.
+            logs.awaitMessage(
+                    message ->
+                            message.startsWith("SIGHUP reload failed")
+                                    && message.contains(server.configPath.toString())
+                                    && message.contains("moderation"),
+                    java.time.Duration.ofSeconds(5));
             assertThat(server.application.extensionRegistry().stateOf("message-tags"))
                     .isEqualTo(Extension.State.ENABLED);
             assertThat(server.application.extensionRegistry().stateOf("server-time"))

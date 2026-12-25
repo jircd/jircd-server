@@ -20,7 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
 
-class Story1NicknameRaceTest {
+class NicknameCollisionTest {
 
     @Test
     void secondClaimOfSameNicknameIsRejected() throws Exception {
@@ -29,9 +29,8 @@ class Story1NicknameRaceTest {
                 RawIrcClient second = RawIrcClient.connectPlaintext(server.plaintextPort())) {
 
             first.send("NICK Alice");
-            Thread.sleep(
-                    200); // give the server time to commit the first claim before the second races
-            // it
+            // PING is answered before registration, in order: the first claim is in place.
+            first.readThroughPong(Duration.ofSeconds(5));
 
             second.send("NICK alice");
             String reply = second.readUntil("433", Duration.ofSeconds(5));
@@ -47,9 +46,8 @@ class Story1NicknameRaceTest {
                 RawIrcClient first = RawIrcClient.connectPlaintext(server.plaintextPort());
                 RawIrcClient second = RawIrcClient.connectPlaintext(server.plaintextPort())) {
             first.send("NICK Alice");
-            Thread.sleep(
-                    200); // give the server time to commit the first claim before the second races
-            // it
+            // PING is answered before registration, in order: the first claim is in place.
+            first.readThroughPong(Duration.ofSeconds(5));
             second.send("NICK ALICE");
             String reply = second.readUntil("433", Duration.ofSeconds(5));
             assertThat(reply).contains("433");
