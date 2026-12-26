@@ -203,6 +203,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          # Read the mark before listing: a release published between the two calls is then in the
+          # list, so the mark can't be moved back to an older one.
+          if ! marked=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name); then
+            echo "::error::Could not read GitHub's latest release; latest was not moved."
+            exit 1
+          fi
           if ! released=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases" \
               --jq '.[] | select((.draft or .prerelease) | not) | .tag_name'); then
             echo "::error::Could not list the releases; latest was not moved."
@@ -211,10 +217,6 @@ jobs:
           highest=$(printf '%s\n' "${released}" | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1) || true
           if [ -z "${highest}" ]; then
             echo "::error::Found no stable vX.Y.Z release; latest was not moved."
-            exit 1
-          fi
-          if ! marked=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name); then
-            echo "::error::Could not read GitHub's latest release; latest was not moved."
             exit 1
           fi
           # Corrected even if the image is still missing: the download links follow this mark, and
