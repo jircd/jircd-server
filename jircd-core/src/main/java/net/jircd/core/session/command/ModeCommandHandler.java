@@ -438,26 +438,27 @@ public final class ModeCommandHandler implements CommandHandler {
     // Adds the mode's letter, and its value if it carries one, when it is set on the channel.
     private static void appendIfActive(
             Channel channel, ChannelMode mode, StringBuilder letters, List<String> values) {
-        if (!isActive(channel, mode)) {
-            return;
-        }
-        letters.append(mode.flag());
-        switch (mode.kind()) {
-            case VALUE_SET_ONLY -> values.add(String.valueOf(channel.memberLimit()));
-            case VALUE_ALWAYS -> values.add(channel.key());
-            case BOOLEAN, LIST, MEMBER -> {
-                // No value to report.
-            }
-        }
+        activeValues(channel, mode)
+                .ifPresent(active -> {
+                    letters.append(mode.flag());
+                    values.addAll(active);
+                });
     }
 
-    private static boolean isActive(Channel channel, ChannelMode mode) {
+    // Empty when the mode is not set; otherwise the values it reports. Each setting is read only
+    // once, because another connection can change it at any time.
+    private static Optional<List<String>> activeValues(Channel channel, ChannelMode mode) {
         return switch (mode.kind()) {
-            case BOOLEAN -> channel.activeModes().contains(mode);
-            case VALUE_SET_ONLY -> channel.memberLimit() > 0;
-            case VALUE_ALWAYS -> channel.key() != null;
+            case BOOLEAN ->
+                    Optional.of(List.<String>of())
+                            .filter(none -> channel.activeModes().contains(mode));
+            case VALUE_SET_ONLY ->
+                    Optional.of(channel.memberLimit())
+                            .filter(limit -> limit > 0)
+                            .map(limit -> List.of(String.valueOf(limit)));
+            case VALUE_ALWAYS -> Optional.ofNullable(channel.key()).map(List::of);
             // Not part of 324: these have their own query forms.
-            case LIST, MEMBER -> false;
+            case LIST, MEMBER -> Optional.empty();
         };
     }
 

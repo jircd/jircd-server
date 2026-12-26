@@ -20,7 +20,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import net.jircd.core.extension.ExtensionRegistry;
 import net.jircd.core.session.BanEntry;
 import net.jircd.core.session.Channel;
@@ -281,5 +284,50 @@ class ModeCommandExitsTest {
                         () -> maxModes);
         assertThat(RawReplies.run(handler, outsider, "MODE #c"))
                 .containsExactly(":server 403 outsider #c :No such channel");
+    }
+
+    @Test
+    void channelModeIsStaysConsistentWhileTheKeyAndLimitChange() throws Exception {
+        AtomicBoolean done = new AtomicBoolean();
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        Thread toggler =
+                new Thread(() -> {
+                    try {
+                        while (!done.get()) {
+                            channel.setKey("key");
+                            channel.setMemberLimit(5);
+                            channel.setKey(null);
+                            channel.setMemberLimit(0);
+                        }
+                    } catch (Throwable t) {
+                        failure.set(t);
+                    }
+                });
+        toggler.setDaemon(true);
+        toggler.start();
+        try {
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
+            for (int i = 0; i < 200_000 && System.nanoTime() < deadline; i++) {
+                assertConsistentChannelModeIs(mode("#c"));
+            }
+        } finally {
+            done.set(true);
+            toggler.join(TimeUnit.SECONDS.toMillis(5));
+        }
+        assertThat(toggler.isAlive()).isFalse();
+        assertThat(failure.get()).isNull();
+    }
+
+    private static void assertConsistentChannelModeIs(List<String> replies) {
+        assertThat(replies).hasSize(2);
+        assertThat(replies.get(0)).startsWith(":server 324 requester #c +");
+        assertThat(replies.get(1)).startsWith(":server 329 requester #c ");
+        String[] fields = replies.get(0).split(" ");
+        String letters = fields[4].substring(1);
+        List<String> expected = new ArrayList<>();
+        for (char letter : letters.toCharArray()) {
+            expected.add(letter == 'l' ? "5" : "key");
+        }
+        assertThat(List.of(fields).subList(5, fields.length)).isEqualTo(expected);
     }
 }
