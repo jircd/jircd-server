@@ -19,7 +19,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -290,6 +293,7 @@ class ModeCommandExitsTest {
     void channelModeIsStaysConsistentWhileTheKeyAndLimitChange() throws Exception {
         AtomicBoolean done = new AtomicBoolean();
         AtomicReference<Throwable> failure = new AtomicReference<>();
+        CountDownLatch firstCycle = new CountDownLatch(1);
         Thread toggler =
                 new Thread(() -> {
                     try {
@@ -298,6 +302,7 @@ class ModeCommandExitsTest {
                             channel.setMemberLimit(5);
                             channel.setKey(null);
                             channel.setMemberLimit(0);
+                            firstCycle.countDown();
                         }
                     } catch (Throwable t) {
                         failure.set(t);
@@ -305,10 +310,14 @@ class ModeCommandExitsTest {
                 });
         toggler.setDaemon(true);
         toggler.start();
+        Set<String> seen = new HashSet<>();
         try {
+            assertThat(firstCycle.await(5, TimeUnit.SECONDS)).isTrue();
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(3);
             for (int i = 0; i < 200_000 && System.nanoTime() < deadline; i++) {
-                assertConsistentChannelModeIs(mode("#c"));
+                String letters = assertConsistentChannelModeIs(mode("#c"));
+                seen.add(letters.contains("k") ? "k set" : "k unset");
+                seen.add(letters.contains("l") ? "l set" : "l unset");
             }
         } finally {
             done.set(true);
@@ -316,9 +325,12 @@ class ModeCommandExitsTest {
         }
         assertThat(toggler.isAlive()).isFalse();
         assertThat(failure.get()).isNull();
+        // The queries saw the other thread's changes, not one unchanging state.
+        assertThat(seen).containsExactlyInAnyOrder("k set", "k unset", "l set", "l unset");
     }
 
-    private static void assertConsistentChannelModeIs(List<String> replies) {
+    // Returns the mode letters of the 324 reply.
+    private static String assertConsistentChannelModeIs(List<String> replies) {
         assertThat(replies).hasSize(2);
         assertThat(replies.get(0)).startsWith(":server 324 requester #c +");
         assertThat(replies.get(1)).startsWith(":server 329 requester #c ");
@@ -329,5 +341,6 @@ class ModeCommandExitsTest {
             expected.add(letter == 'l' ? "5" : "key");
         }
         assertThat(List.of(fields).subList(5, fields.length)).isEqualTo(expected);
+        return letters;
     }
 }
