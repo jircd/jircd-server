@@ -28,7 +28,7 @@ The `jvm` tags are published for linux/amd64 and linux/arm64. The `native` tags 
 | Recommended mounts | `/etc/jircd/` read-only (configuration, TLS certificate and key, MOTD). Mounted files must be readable by uid 65532 (key: mode 0640, group 65532) and their parent directories traversable by it. A writable volume only if `logging.file` is used, for example `/var/log/jircd`, writable by uid 65532 |
 | Working directory | `/opt/jircd`; relative paths in the configuration resolve here (read-only) |
 
-Not detected: no mount, a mistyped mount target, or a manifest that lost its volume starts an open plaintext server with a warning.
+Not detected: no mount, a mistyped mount target, or a manifest that lost its volume starts an open plaintext server with a warning. Passing the path as the command (`/etc/jircd/jircd.yaml`) makes the file required, so a forgotten mount then refuses.
 
 ## Signals
 
@@ -52,7 +52,7 @@ Only connections the server has accepted are told why. A connection that has com
 - `Refusing to start: Configuration file not readable by this user: <path>`
 - `Refusing to start: <setting>: <reason>`: the existing validation messages, unchanged
 
-With nothing mounted at `/etc/jircd`, startup is not refused: see spec 019's [startup contract](../../019-start-without-config/contracts/startup-contract.md).
+With nothing mounted at `/etc/jircd` and no path given, startup is not refused: see spec 019's [startup contract](../../019-start-without-config/contracts/startup-contract.md).
 
 ## Image metadata (OCI labels)
 

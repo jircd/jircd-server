@@ -26,7 +26,7 @@ An operator pulls the official jircd image, mounts a configuration file (and, wh
 4. **Given** the container runs with a configuration that sets no log file, **When** the operator inspects its logs through the container runtime, **Then** every server log line (startup, connections, security events) appears there and nothing is written inside the container's filesystem.
 5. **Given** the configuration names a log file on a mounted writable volume, **When** the server runs, **Then** log lines go to that file, and to the console as well unless console logging is turned off.
 6. **Given** the image, **When** it starts, **Then** the server process runs as an unprivileged user, and its configuration and certificate files only need to be readable.
-7. **Given** nothing mounted at `/etc/jircd`, **When** the container starts, **Then** it serves with built-in defaults and logs a warning (spec 019).
+7. **Given** nothing mounted at `/etc/jircd` and no path passed as the command, **When** the container starts, **Then** it serves with built-in defaults and logs a warning (spec 019).
 
 ---
 

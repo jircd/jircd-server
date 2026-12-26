@@ -128,6 +128,12 @@ public final class JircdServerApplication {
 
     private volatile int defaultListenerPort = 6667;
 
+    private static final int NOT_OPEN = -1;
+
+    // The bound port of the listener opened because none is configured, for warnIfNoFile on a
+    // reload thread. Set by a start that completed, cleared by stop.
+    private volatile int openDefaultPort = NOT_OPEN;
+
     public JircdServerApplication(Path configPath) throws ConfigurationException, IOException {
         this(configPath, socket -> {});
     }
@@ -514,21 +520,26 @@ public final class JircdServerApplication {
             plaintextListener = previousPlaintextListener;
             tlsListener = previousTlsListener;
         } else {
+            if (configuration.listeners().isEmpty()) {
+                openDefaultPort = plaintextListener.boundPort();
+            }
             warnIfNoFile();
         }
     }
 
     /**
      * Says that the server runs on built-in defaults (spec 019 FR-006). Silent once a file has been
-     * loaded, and before {@link #start()} has opened the listener.
+     * loaded, before {@link #start()} has opened the listener, and once {@link #stop()} or a
+     * shutdown has begun to close it. Takes no lifecycle lock: stop holds that for a long time.
      */
     private void warnIfNoFile() {
-        if (!reloader.fileLoaded() && plaintextListener != null) {
+        int port = openDefaultPort;
+        if (!reloader.fileLoaded() && port != NOT_OPEN && !shuttingDown.get()) {
             LOG.warn(
                     "No configuration file at {}; using built-in defaults. Plaintext (unencrypted)"
                             + " listener open on port {}.",
                     reloader.configPath(),
-                    plaintextListener.boundPort());
+                    port);
         }
     }
 
@@ -736,6 +747,7 @@ public final class JircdServerApplication {
     private void stopLocked() throws IOException {
         long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
         connectionHandler.stopAccepting();
+        openDefaultPort = NOT_OPEN;
         Exception failure = null;
         try {
             closeListeners(ownedListeners, deadline);

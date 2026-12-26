@@ -16,11 +16,14 @@
 package net.jircd.server;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import java.io.IOException;
+import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -90,6 +93,45 @@ class DefaultStartWarningTest {
         SighupReloadHandler.reload(application.reloader());
 
         assertThat(application.reloader().current().topicMaxLength()).isEqualTo(123);
+        assertThat(warnings()).isEmpty();
+    }
+
+    @Test
+    void aReloadAfterStopDoesNotClaimAnOpenListener() throws Exception {
+        start(dir.resolve("jircd.yaml"));
+        application.stop();
+        events.list.clear();
+
+        SighupReloadHandler.reload(application.reloader());
+
+        assertThat(warnings()).isEmpty();
+    }
+
+    @Test
+    void aReloadAfterAGracefulShutdownDoesNotClaimAnOpenListener() throws Exception {
+        start(dir.resolve("jircd.yaml"));
+        application.shutdown("Server shutting down");
+        events.list.clear();
+
+        SighupReloadHandler.reload(application.reloader());
+
+        assertThat(warnings()).isEmpty();
+    }
+
+    @Test
+    void aReloadAfterAFailedStartDoesNotClaimAnOpenListener() throws Exception {
+        application =
+                new JircdServerApplication(
+                        new ConfigurationSource(
+                                dir.resolve("jircd.yaml"),
+                                ConfigurationSource.WhenAbsent.DEFAULTS));
+        try (ServerSocket taken = new ServerSocket(0)) {
+            application.useDefaultListenerPortForTesting(taken.getLocalPort());
+            assertThatThrownBy(application::start).isInstanceOf(IOException.class);
+        }
+
+        SighupReloadHandler.reload(application.reloader());
+
         assertThat(warnings()).isEmpty();
     }
 

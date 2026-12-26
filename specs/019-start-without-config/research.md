@@ -35,7 +35,7 @@ Run on 2026-12-25 with Docker Desktop 29.10.2 (arm64) and Compose v5.8.1:
 
 Kubernetes, from its documentation (not run): a missing ConfigMap or key that is not `optional` keeps the pod from starting; an optional one gives an empty volume, so jircd refuses ([ConfigMap task](https://kubernetes.io/docs/tasks/configure-pod-container/configure-pod-configmap/)).
 
-**Not detected** (nothing is at `/etc/jircd`): no mount, a mistyped target (`/etc/jirc`), a manifest without its volume. **Refused although intended**: certificates mounted under `/etc/jircd` with no `jircd.yaml`.
+**Not detected** when no path is given (nothing is at `/etc/jircd`): no mount, a mistyped target (`/etc/jirc`), a manifest without its volume. **Refused although intended**: certificates mounted under `/etc/jircd` with no `jircd.yaml`.
 
 ## R1. How the server learns the image's default path
 

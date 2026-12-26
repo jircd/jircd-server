@@ -30,7 +30,7 @@ To try the server, no configuration file is needed:
 docker run --rm -p 6667:6667 ghcr.io/jircd/jircd-server:jvm
 ```
 
-It uses built-in defaults: a plaintext listener on port 6667 that anyone who can reach it may use, no operator credentials and no optional capabilities or extensions. It logs a warning saying so. **A forgotten mount is not detected.** The same happens with no `-v` at all, a mistyped mount target (such as `/etc/jirc`) or a manifest that lost its volume. A folder mounted at `/etc/jircd` without `jircd.yaml` is refused, including one that holds only certificates.
+It uses built-in defaults: a plaintext listener on port 6667 that anyone who can reach it may use, no operator credentials and no optional capabilities or extensions. It logs a warning saying so. **A forgotten mount is not detected.** The same happens with no `-v` at all, a mistyped mount target (such as `/etc/jirc`) or a manifest that lost its volume. To make the file required, pass its path as the command (`docker run … ghcr.io/jircd/jircd-server:jvm /etc/jircd/jircd.yaml`): a forgotten mount then refuses to start. A folder mounted at `/etc/jircd` without `jircd.yaml` is refused, including one that holds only certificates.
 
 Create `/srv/jircd` and download the sample as a raw YAML file. Edit `serverName` to a hostname that identifies your server, then keep the configuration, certificates and keys outside the repository:
 
