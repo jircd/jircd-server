@@ -22,6 +22,7 @@ The `jvm` tags are published for linux/amd64 and linux/arm64. The `native` tags 
 | Process | The server is PID 1. There is no init or shell wrapper |
 | User | uid 65532, gid 65532 (`nonroot`) |
 | Configuration path | `/etc/jircd/jircd.yaml` when no path is given (spec 019); the image has no default command; any other path can be passed as the command |
+| Environment | `JIRCD_CONFIG`, `JIRCD_SERVER_NAME` and `JIRCD_LISTEN_PORT`, all optional ([spec 019's startup contract](../../019-start-without-config/contracts/startup-contract.md)) |
 | Ports declared | `6667/tcp` (plaintext), `6697/tcp` (TLS). These are only declarations: the configured listeners decide what is bound |
 | Writable paths needed by default | none. The image runs with `--read-only` |
 | Logs | `logging.console` and `logging.file` are independent ([logging-config.md](logging-config.md)): by default standard output only; with `logging.file` set and console not turned off, both; only `console: false` removes standard output |

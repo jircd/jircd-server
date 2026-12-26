@@ -15,7 +15,7 @@
 1. A path given explicitly (argument or `JIRCD_CONFIG`) that is missing, unreadable, a directory or invalid refuses startup, as before (FR-002). Falling back to defaults would hide the operator's mistake.
 2. With no path given and no default file, the server starts with built-in defaults and warns, naming the path tried, the open listener and that it is plaintext. A default file that exists but is unreadable, a directory or invalid refuses startup (FR-003, FR-004, FR-006).
 3. The container image stops passing the path as an argument and keeps `/etc/jircd/jircd.yaml` as its default. Folder present without the file: refuse (wrong mount). Folder absent: start with defaults and the warning (FR-005). What this cannot detect is listed under Assumptions.
-4. Values of the variables (FR-011, FR-012). Reason: a silently ignored override is worse than a failed start, and a value pasted into the wrong variable may be a secret. Rejected: treating an empty value as an error.
+4. Values of the variables (FR-011, FR-012). Reason: a silently ignored override is worse than a failed start, and a value pasted into the wrong variable may be a secret. One exception: the path in `JIRCD_CONFIG` is named by the existing file messages when the file cannot be used (FR-002). Rejected: treating an empty value as an error.
 5. Precedence (FR-010); the only command-line setting today is the path. Docker's `--hostname` is not an override: it changes the machine name the built-in default comes from, so it ranks as a default. Rejected: file over environment.
 6. Overrides on reload (FR-013). Reason: a reload must not undo what startup applied.
 7. A loaded file stays required (FR-014). Reason: falling back would drop operator credentials and limits. Rejected: reloading to defaults.
@@ -61,7 +61,7 @@ An operator sets the server name, the listening port or the configuration path w
 3. **Given** `JIRCD_LISTEN_PORT` and a file that defines `listeners`, **When** the server starts, **Then** it refuses, naming the variable and `listeners`.
 4. **Given** `JIRCD_CONFIG` naming a file and no argument, **When** the server starts, **Then** that file is used; a missing one refuses startup.
 5. **Given** an argument and `JIRCD_CONFIG`, **When** the server starts, **Then** the argument wins.
-6. **Given** an invalid value in a variable, **When** the server starts, **Then** it refuses and the message names the variable and does not contain the value.
+6. **Given** an invalid value in a variable, **When** the server starts, **Then** it refuses and the message names the variable and does not contain the value. A `JIRCD_CONFIG` path whose file cannot be used is named instead, as in scenario 4 (FR-011).
 
 ### Edge Cases
 
@@ -89,9 +89,9 @@ An operator sets the server name, the listening port or the configuration path w
 **Environment variables**
 
 - **FR-008**: `JIRCD_SERVER_NAME` overrides `serverName`. It MUST contain a `.`, hold no whitespace or control characters, not start with `:`, and fit the reply-size limits that apply to `serverName`.
-- **FR-009**: `JIRCD_LISTEN_PORT` sets the port of the default plaintext listener: decimal digits, 0 to 65535 as for a listener `port`. With `listeners` defined in the file it MUST be rejected.
+- **FR-009**: `JIRCD_LISTEN_PORT` sets the port of the default plaintext listener: decimal digits, 0 to 65535 as for a listener `port`. With `listeners` defined in the file it MUST be rejected; an empty or null `listeners` defines none, so the variable applies.
 - **FR-010**: Precedence, lowest to highest: built-in defaults, file, environment, command line.
-- **FR-011**: An invalid value MUST refuse startup (or reject the reload) with a message naming the variable and the rule, without the value.
+- **FR-011**: An invalid value MUST refuse startup (or reject the reload) with a message naming the variable and the rule, without the value. A `JIRCD_CONFIG` that is a path but whose file is missing, unreadable, a directory or invalid is refused by FR-002 instead, whose messages name the path.
 - **FR-012**: An empty value means not set, for all three variables.
 - **FR-013**: Overrides MUST apply on SIGHUP and `REHASH` exactly as at startup.
 

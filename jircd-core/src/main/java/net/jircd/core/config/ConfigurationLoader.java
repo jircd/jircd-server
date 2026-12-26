@@ -53,11 +53,13 @@ public final class ConfigurationLoader {
 
     private static final String WHO_MASK_ENABLED_KEY = "whoMaskEnabled";
     private static final String OPER_REQUIRE_TLS_KEY = "operRequireTls";
+    private static final String SHORTEST_SERVER_NAME = "a.b";
 
     private final Set<String> knownCapabilityIds;
     private final Set<String> knownServerExtensionIds;
     private final Supplier<ReplyBudgetCatalog> discoveredReplyCatalog;
     private final long maxHeapBytes;
+    private final Overrides overrides;
     private final Set<AdministratorCredentialHash.Argon2Parameters> seenArgon2Parameters =
             new HashSet<>();
 
@@ -74,10 +76,23 @@ public final class ConfigurationLoader {
             Set<String> knownCapabilityIds,
             Set<String> knownServerExtensionIds,
             Supplier<ReplyBudgetCatalog> discoveredReplyCatalog) {
+        this(knownCapabilityIds, knownServerExtensionIds, discoveredReplyCatalog, Overrides.NONE);
+    }
+
+    /**
+     * As {@link #ConfigurationLoader(Set, Set, Supplier)}, applying {@code overrides} to whatever
+     * is loaded, so that startup and every reload see them (spec 019 FR-013).
+     */
+    public ConfigurationLoader(
+            Set<String> knownCapabilityIds,
+            Set<String> knownServerExtensionIds,
+            Supplier<ReplyBudgetCatalog> discoveredReplyCatalog,
+            Overrides overrides) {
         this(
                 knownCapabilityIds,
                 knownServerExtensionIds,
                 discoveredReplyCatalog,
+                overrides,
                 Runtime.getRuntime().maxMemory());
     }
 
@@ -86,9 +101,24 @@ public final class ConfigurationLoader {
             Set<String> knownServerExtensionIds,
             Supplier<ReplyBudgetCatalog> discoveredReplyCatalog,
             long maxHeapBytes) {
+        this(
+                knownCapabilityIds,
+                knownServerExtensionIds,
+                discoveredReplyCatalog,
+                Overrides.NONE,
+                maxHeapBytes);
+    }
+
+    private ConfigurationLoader(
+            Set<String> knownCapabilityIds,
+            Set<String> knownServerExtensionIds,
+            Supplier<ReplyBudgetCatalog> discoveredReplyCatalog,
+            Overrides overrides,
+            long maxHeapBytes) {
         this.knownCapabilityIds = knownCapabilityIds;
         this.knownServerExtensionIds = knownServerExtensionIds;
         this.discoveredReplyCatalog = discoveredReplyCatalog;
+        this.overrides = overrides;
         this.maxHeapBytes = maxHeapBytes;
     }
 
@@ -176,8 +206,6 @@ public final class ConfigurationLoader {
             throw new ConfigurationException("serverName must contain a '.': " + serverName);
         }
 
-        serverName = resolveServerName(serverName);
-
         int nicknameMaxLength =
                 positiveIntWithinCeiling(
                         root,
@@ -190,7 +218,7 @@ public final class ConfigurationLoader {
                         "channelNameMaxLength",
                         ServerConfiguration.DEFAULT_CHANNEL_NAME_MAX_LENGTH,
                         ServerConfiguration.LENGTH_CEILING);
-        checkReplyBudgets(serverName, nicknameMaxLength, channelNameMaxLength);
+        serverName = effectiveServerName(serverName, nicknameMaxLength, channelNameMaxLength);
 
         int topicMaxLength =
                 positiveIntWithinCeiling(
@@ -235,7 +263,8 @@ public final class ConfigurationLoader {
                 !root.containsKey(WHO_MASK_ENABLED_KEY)
                         || asBoolean(root.get(WHO_MASK_ENABLED_KEY), WHO_MASK_ENABLED_KEY);
 
-        List<ServerConfiguration.Listener> listeners = parseListeners(root.get("listeners"));
+        List<ServerConfiguration.Listener> listeners =
+                effectiveListeners(parseListeners(root.get("listeners")));
 
         ServerConfiguration.RateLimit rateLimit = parseRateLimit(root.get("rateLimit"));
 
@@ -307,6 +336,47 @@ public final class ConfigurationLoader {
                         LoggingSection.parse(root, configPath));
         seenArgon2Parameters.addAll(parsedCredentials.parameterSets());
         return configuration;
+    }
+
+    /**
+     * The server name to run with, checked against the reply budgets. The file's own name is
+     * checked even when the environment overrides it (spec 019): an invalid file stays refused.
+     */
+    private String effectiveServerName(
+            String configured, int nicknameMaxLength, int channelNameMaxLength)
+            throws ConfigurationException {
+        String overriding = overrides.serverName();
+        if (overriding == null) {
+            String name = resolveServerName(configured);
+            checkReplyBudgets(name, nicknameMaxLength, channelNameMaxLength);
+            return name;
+        }
+        if (configured != null) {
+            checkReplyBudgets(configured, nicknameMaxLength, channelNameMaxLength);
+        }
+        try {
+            checkReplyBudgets(overriding, nicknameMaxLength, channelNameMaxLength);
+        } catch (ConfigurationException e) {
+            // Lengths that not even the shortest name fits are not the variable's doing.
+            checkReplyBudgets(SHORTEST_SERVER_NAME, nicknameMaxLength, channelNameMaxLength);
+            throw Overrides.refusedServerName(
+                    "is too long for the reply limits: " + e.getMessage());
+        }
+        return overriding;
+    }
+
+    /** The file's listeners, or the one the port variable asks for when it defines none. */
+    private List<ServerConfiguration.Listener> effectiveListeners(
+            List<ServerConfiguration.Listener> configured) throws ConfigurationException {
+        Integer port = overrides.listenPort();
+        if (port == null) {
+            return configured;
+        }
+        if (!configured.isEmpty()) {
+            throw Overrides.refusedListenPort(
+                    "cannot be used when the configuration file defines listeners");
+        }
+        return List.of(new ServerConfiguration.Listener(port, false));
     }
 
     /** An optional string setting; absent, null or blank all mean "not configured". */

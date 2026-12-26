@@ -38,6 +38,7 @@ import net.jircd.core.config.ConfigurationException;
 import net.jircd.core.config.ConfigurationLoader;
 import net.jircd.core.config.ConfigurationReloader;
 import net.jircd.core.config.ConfigurationSource;
+import net.jircd.core.config.Overrides;
 import net.jircd.core.config.ServerConfiguration;
 import net.jircd.core.extension.ExtensionRegistry;
 import net.jircd.core.session.ChannelRegistry;
@@ -130,12 +131,21 @@ public final class JircdServerApplication {
 
     private static final int NOT_OPEN = -1;
 
-    // The bound port of the listener opened because none is configured, for warnIfNoFile on a
+    // The bound port of the default listener of a server without a file, for warnIfNoFile on a
     // reload thread. Set by a start that completed, cleared by stop.
     private volatile int openDefaultPort = NOT_OPEN;
 
     public JircdServerApplication(Path configPath) throws ConfigurationException, IOException {
         this(configPath, socket -> {});
+    }
+
+    /**
+     * As {@link #JircdServerApplication(Path)}, with the settings taken from the environment, which
+     * win over the file at startup and on every reload.
+     */
+    public JircdServerApplication(Path configPath, Overrides overrides)
+            throws ConfigurationException, IOException {
+        this(new ConfigurationSource(configPath, ConfigurationSource.WhenAbsent.REFUSE), overrides);
     }
 
     /**
@@ -149,8 +159,15 @@ public final class JircdServerApplication {
 
     /** As {@link #JircdServerApplication(Path)}, with a source that may allow an absent file. */
     JircdServerApplication(ConfigurationSource source) throws ConfigurationException, IOException {
+        this(source, Overrides.NONE);
+    }
+
+    /** As {@link #JircdServerApplication(ConfigurationSource)}, with environment overrides. */
+    JircdServerApplication(ConfigurationSource source, Overrides overrides)
+            throws ConfigurationException, IOException {
         this(
                 source,
+                overrides,
                 socket -> {},
                 ConnectionHandler.DEFAULT_REJECTION_DEADLINE,
                 JircdServerApplication::applyLogging);
@@ -176,6 +193,7 @@ public final class JircdServerApplication {
             throws ConfigurationException, IOException {
         this(
                 new ConfigurationSource(configPath, ConfigurationSource.WhenAbsent.REFUSE),
+                Overrides.NONE,
                 acceptedSocketCustomizer,
                 rejectionDeadline,
                 loggingSink);
@@ -183,6 +201,7 @@ public final class JircdServerApplication {
 
     private JircdServerApplication(
             ConfigurationSource source,
+            Overrides overrides,
             Consumer<Socket> acceptedSocketCustomizer,
             Duration rejectionDeadline,
             Consumer<ServerConfiguration.Logging> loggingSink)
@@ -204,7 +223,8 @@ public final class JircdServerApplication {
                 new ConfigurationLoader(
                         knownCapabilityIds,
                         knownServerExtensionIds,
-                        extensionRegistry::discoveredReplyBudgetCatalog);
+                        extensionRegistry::discoveredReplyBudgetCatalog,
+                        overrides);
 
         ConfigurationLoader.Loaded loaded = loader.load(source);
         this.configuration = loaded.configuration();
@@ -520,7 +540,8 @@ public final class JircdServerApplication {
             plaintextListener = previousPlaintextListener;
             tlsListener = previousTlsListener;
         } else {
-            if (configuration.listeners().isEmpty()) {
+            // Not by the listeners: an overridden port puts one there without a file.
+            if (!reloader.fileLoaded()) {
                 openDefaultPort = plaintextListener.boundPort();
             }
             warnIfNoFile();
@@ -929,13 +950,20 @@ public final class JircdServerApplication {
     }
 
     public static void main(String[] args) throws InterruptedException {
-        ConfigurationSource source = LaunchSettings.resolve(args, System.getenv()).source();
-        Path configPath = source.path();
+        LaunchSettings settings;
+        try {
+            settings = LaunchSettings.resolve(args, System.getenv());
+        } catch (ConfigurationException e) {
+            LOG.error("Refusing to start: {}", e.getMessage());
+            System.exit(1);
+            return;
+        }
+        Path configPath = settings.source().path();
         // Before anything else, so TERM/INT during startup also exits cleanly (spec 016 FR-009).
         ShutdownSignalHandler shutdownSignals = ShutdownSignalHandler.install();
         JircdServerApplication application;
         try {
-            application = new JircdServerApplication(source);
+            application = new JircdServerApplication(settings.source(), settings.overrides());
             shutdownSignals.attach(application);
             application.start();
         } catch (ConfigurationException e) {
