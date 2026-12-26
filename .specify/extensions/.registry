@@ -2,23 +2,20 @@
   "schema_version": "1.0",
   "extensions": {
     "git": {
-      "version": "1.0.1",
-      "source": {
-        "kind": "catalog",
-        "catalog": "default"
-      },
-      "manifest_hash": "sha256:698cc7089602db44622de39730555db4999cda94ab47195bcfe18f41d08b430a",
+      "version": "1.0.11",
+      "source": "local",
+      "manifest_hash": "sha256:0595da122cd95c9947ad2f35adc02e7d26b0871f4af4f672441b7ccc6742b092",
       "enabled": true,
       "priority": 10,
       "registered_commands": {
-        "claude": [
+        "codex": [
           "speckit.git.feature",
           "speckit.git.validate",
           "speckit.git.remote",
           "speckit.git.initialize",
           "speckit.git.commit"
         ],
-        "codex": [
+        "claude": [
           "speckit.git.feature",
           "speckit.git.validate",
           "speckit.git.remote",
@@ -26,19 +23,13 @@
           "speckit.git.commit"
         ]
       },
-      "registered_skills": [
-        "speckit-git-feature",
-        "speckit-git-validate",
-        "speckit-git-remote",
-        "speckit-git-initialize",
-        "speckit-git-commit"
-      ],
-      "installed_at": "2026-08-22T18:34:45.559458+00:00"
+      "registered_skills": [],
+      "installed_at": "2026-12-25T20:39:39.182359+00:00"
     },
     "bug": {
-      "version": "1.0.1",
+      "version": "1.0.2",
       "source": "local",
-      "manifest_hash": "sha256:0f8ca9b828f8855be72a17cdef1f355fba81d7173b16f349d500d2ab367384fb",
+      "manifest_hash": "sha256:00ec851a8e57713e9d65401e4c7fa5b4fa4a689decacb0b654ba5411c653b647",
       "enabled": true,
       "priority": 10,
       "registered_commands": {
@@ -53,12 +44,8 @@
           "speckit.bug.test"
         ]
       },
-      "registered_skills": [
-        "speckit-bug-assess",
-        "speckit-bug-fix",
-        "speckit-bug-test"
-      ],
-      "installed_at": "2026-10-20T17:50:02.669992+00:00"
+      "registered_skills": [],
+      "installed_at": "2026-12-25T20:39:40.846152+00:00"
     }
   }
 }
