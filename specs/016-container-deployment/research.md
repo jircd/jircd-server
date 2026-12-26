@@ -165,7 +165,7 @@ Details:
   - `jvm-sha-<7>` and `native-sha-<7>` (immutable)
   - `jvm` and `native` (latest passing `main`)
   - `latest` (JVM image of the newest stable release, moved by `release.yml`)
-- `release.yml` also pushes `X.Y.Z-jvm`, `X.Y.Z-native` and `X.Y.Z` (equal to jvm) when a version tag is created, from a separate job with job-level `packages: write` (the workflow's current permission is only `contents: write`). A `tag-latest` job then points `latest` at the `X.Y.Z` image of the release GitHub reports as the newest, in its own concurrency group; the release job marks a fix for an older version as not the latest release.
+- `release.yml` also pushes `X.Y.Z-jvm`, `X.Y.Z-native` and `X.Y.Z` (equal to jvm) when a version tag is created, from a separate job with job-level `packages: write` (the workflow's current permission is only `contents: write`). A `tag-latest` job then points `latest` at the `X.Y.Z` image of the highest stable release, in its own concurrency group, and corrects GitHub's latest release if it names another one (`tag-latest` needs `contents: write` for that correction); the release job marks a fix for an older version as not the latest release.
 - OCI labels: `org.opencontainers.image.source`, `.revision`, `.licenses=Apache-2.0`, `.version`, `.title=jircd` and `.description` naming the variant (FR-021).
 - Every third-party action is pinned by commit SHA (repo rule; unpinned actions fail main's Sonar gate).
 - Add `package-ecosystem: docker` to Dependabot for the `Dockerfile`.
