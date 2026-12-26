@@ -46,7 +46,20 @@ mean a plaintext listener and a warning in the log. The same happens when you me
 configuration and did not, or mistyped the mount target: the server cannot detect it. A folder
 mounted at `/etc/jircd` without `jircd.yaml` is refused.
 
-To configure it, start with the
+The server name and port can be set without a file:
+
+```bash
+docker run --rm -p 6668:6668 -e JIRCD_SERVER_NAME=irc.example.org -e JIRCD_LISTEN_PORT=6668 \
+  ghcr.io/jircd/jircd-server:jvm
+```
+
+`JIRCD_CONFIG` names another configuration file; a path given as an argument wins over it.
+`JIRCD_SERVER_NAME` and `JIRCD_LISTEN_PORT` override the file. For all three, an empty value counts as
+unset. `JIRCD_LISTEN_PORT` is refused when the file defines `listeners`, and `-p` only publishes the
+port, so publish the one you set. See
+[environment variables](https://jircd.org/admin/configuration/#environment-variables).
+
+To configure it with a file, start with the
 [sample configuration](https://github.com/jircd/jircd-server/blob/main/deploy/container/jircd.yaml)
 and put it, certificates and keys in `/srv/jircd`:
 

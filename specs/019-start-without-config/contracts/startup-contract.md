@@ -30,5 +30,6 @@ Refusals, after `Refusing to start: ` at startup; the same text follows the relo
 - `JIRCD_SERVER_NAME is too long for the reply limits: <existing budget message>`
 - `JIRCD_LISTEN_PORT must be a whole number from 0 to 65535`
 - `JIRCD_LISTEN_PORT cannot be used when the configuration file defines listeners`
+- `JIRCD_CONFIG is not a valid file path`
 
-No message contains a variable's value. Exit status is 1, as for any refused startup.
+No message contains a variable's value, with one exception: the path in `JIRCD_CONFIG` is named by the existing file messages when the file cannot be used. Exit status is 1, as for any refused startup.

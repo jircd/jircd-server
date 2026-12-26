@@ -57,24 +57,24 @@ Paths: `CORE` = `jircd-core/src/{main,test}/java/net/jircd/core/config`, `SERVER
 
 ### Tests
 
-- [ ] T018 [P] [US2] `CORE/ConfigurationOverridesTest` (test): `Overrides.serverName` and `Overrides.listenPort` (data-model.md) with no file and with a file; precedence over `serverName`; refusal with `listeners`; reply-budget refusal naming the variable; reload applies them and rejects added `listeners`
-- [ ] T019 [US2] Extend `SERVER/LaunchSettingsTest`: `JIRCD_CONFIG` is given and loses to an argument; empty values unset; each invalid value of `Overrides.serverName` and `Overrides.listenPort` (data-model.md), including `tcp://10.0.0.1:6667`, refuses with the contract's message and without the value
-- [ ] T020 [P] [US2] `IT/EnvironmentOverrideTest`: with a port override of 0 and a server name, a registered client sees the name; after reload of a file with another `serverName`, it still does
-- [ ] T021 [P] [US2] `IT/container/ContainerDefaultStartTest`: add environment support to `JircdContainer`; name and port set with nothing mounted; `JIRCD_CONFIG` with a missing path exits 1
+- [X] T018 [P] [US2] `CORE/ConfigurationOverridesTest` (test): `Overrides.serverName` and `Overrides.listenPort` (data-model.md) with no file and with a file; precedence over `serverName`; refusal with `listeners`; reply-budget refusal naming the variable; reload applies them and rejects added `listeners`
+- [X] T019 [US2] Extend `SERVER/LaunchSettingsTest`: `JIRCD_CONFIG` is given and loses to an argument; empty values unset; each invalid value of `Overrides.serverName` and `Overrides.listenPort` (data-model.md), including `tcp://10.0.0.1:6667`, refuses with the contract's message and without the value
+- [X] T020 [P] [US2] `IT/EnvironmentOverrideTest`: with a port override of 0 and a server name, a registered client sees the name; after reload of a file with another `serverName`, it still does
+- [X] T021 [P] [US2] `IT/container/ContainerDefaultStartTest`: add environment support to `JircdContainer`; name and port set with nothing mounted; `JIRCD_CONFIG` with a missing path exits 1
 
 ### Implementation
 
-- [ ] T022 [US2] Add `CORE/Overrides`; apply it in `CORE/ConfigurationLoader.load` (data-model.md `Overrides.serverName`, `Overrides.listenPort`)
-- [ ] T023 [US2] `SERVER/LaunchSettings` reads `JIRCD_CONFIG`, `JIRCD_SERVER_NAME`, `JIRCD_LISTEN_PORT`; `SERVER/JircdServerApplication` passes the overrides to the loader
+- [X] T022 [US2] Add `CORE/Overrides`; apply it in `CORE/ConfigurationLoader.load` (data-model.md `Overrides.serverName`, `Overrides.listenPort`)
+- [X] T023 [US2] `SERVER/LaunchSettings` reads `JIRCD_CONFIG`, `JIRCD_SERVER_NAME`, `JIRCD_LISTEN_PORT`; `SERVER/JircdServerApplication` passes the overrides to the loader
 
 ### Documents
 
-- [ ] T024 [P] [US2] `README.md` and `site/src/content/docs/admin/{configuration,install-container,install-standalone}.md`: the three variables, precedence, empty means unset, `JIRCD_LISTEN_PORT` versus `listeners` and `-p`
-- [ ] T025 [P] [US2] `specs/001-ircv3-server/contracts/server-configuration.md`: note that `serverName` and the default listener port can be overridden (link to the startup contract); `specs/016-container-deployment/contracts/container-contract.md`: add an "Environment" row naming the three variables
+- [X] T024 [P] [US2] `README.md` and `site/src/content/docs/admin/{configuration,install-container,install-standalone}.md`: the three variables, precedence, empty means unset, `JIRCD_LISTEN_PORT` versus `listeners` and `-p`
+- [X] T025 [P] [US2] `specs/001-ircv3-server/contracts/server-configuration.md`: note that `serverName` and the default listener port can be overridden (link to the startup contract); `specs/016-container-deployment/contracts/container-contract.md`: add an "Environment" row naming the three variables
 
 ## Phase 3: Polish
 
-- [ ] T026 Run `./gradlew build`, `containerTest` for `jvm` and `native`, and every section of `specs/019-start-without-config/quickstart.md`; then check the diff against `.github/REVIEW_CHECKLIST.md`
+- [X] T026 Run `./gradlew build`, `containerTest` for `jvm` and `native`, and every section of `specs/019-start-without-config/quickstart.md`; then check the diff against `.github/REVIEW_CHECKLIST.md`
 
 ## Dependencies and order
 

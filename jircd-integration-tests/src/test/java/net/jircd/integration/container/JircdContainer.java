@@ -107,9 +107,20 @@ final class JircdContainer implements AutoCloseable {
      */
     @SuppressWarnings("resource") // closed by JircdContainer.close()
     static JircdContainer startWithoutMount(String... command) {
+        return startWithoutMount(Map.of(), 6667, command);
+    }
+
+    /**
+     * As {@link #startWithoutMount(String...)}, with {@code environment} set in the container and
+     * {@code port} exposed, which {@link #mappedPort} then reaches.
+     */
+    @SuppressWarnings("resource") // closed by JircdContainer.close()
+    static JircdContainer startWithoutMount(
+            Map<String, String> environment, int port, String... command) {
         GenericContainer<?> container =
                 new GenericContainer<>(DockerImageName.parse(image()))
-                        .withExposedPorts(6667)
+                        .withExposedPorts(port)
+                        .withEnv(environment)
                         .withCreateContainerCmdModifier(JircdContainer::readOnlyRoot)
                         .waitingFor(
                                 Wait.forLogMessage(".*jircd started as.*\\n", 1)
@@ -187,8 +198,12 @@ final class JircdContainer implements AutoCloseable {
                 .exec();
     }
 
+    int mappedPort(int containerPort) {
+        return container.getMappedPort(containerPort);
+    }
+
     int plaintextPort() {
-        return container.getMappedPort(6667);
+        return mappedPort(6667);
     }
 
     int tlsPort() {
@@ -343,6 +358,13 @@ final class JircdContainer implements AutoCloseable {
      */
     static Exited runToExit(Path configDir, Duration timeout, String... command)
             throws InterruptedException {
+        return runToExit(configDir, List.of(), timeout, command);
+    }
+
+    /** As {@link #runToExit}, with each {@code NAME=value} of {@code environment} set. */
+    static Exited runToExit(
+            Path configDir, List<String> environment, Duration timeout, String... command)
+            throws InterruptedException {
         HostConfig hostConfig = HostConfig.newHostConfig().withReadonlyRootfs(true);
         if (configDir != null) {
             hostConfig.withBinds(
@@ -351,6 +373,7 @@ final class JircdContainer implements AutoCloseable {
         String id;
         try (CreateContainerCmd create = client().createContainerCmd(image())) {
             create.withHostConfig(hostConfig).withLabels(DockerClientFactory.DEFAULT_LABELS);
+            create.withEnv(environment);
             if (command.length > 0) create.withCmd(command);
             id = create.exec().getId();
         }

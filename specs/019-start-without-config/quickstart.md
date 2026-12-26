@@ -33,6 +33,6 @@ docker image inspect jircd:jvm --format '{{json .Config.Cmd}}'   # null
 ## 4. Environment (story 2)
 
 ```bash
-docker run --rm -p 7000:7000 -e JIRCD_SERVER_NAME=irc.example.org -e JIRCD_LISTEN_PORT=7000 jircd:jvm
+docker run --rm -p 6668:6668 -e JIRCD_SERVER_NAME=irc.example.org -e JIRCD_LISTEN_PORT=6668 jircd:jvm
 docker run --rm -e JIRCD_LISTEN_PORT=abc jircd:jvm      # refuses, names the variable only
 ```

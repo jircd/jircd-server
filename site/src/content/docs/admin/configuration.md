@@ -5,17 +5,33 @@ sidebar:
   order: 3
 ---
 
-The server reads one YAML file at startup: the first command-line argument, or `jircd.yaml` in the working directory (`/etc/jircd/jircd.yaml` in the container image). If no path was given and that default file does not exist, the server starts with built-in defaults (an open plaintext listener on port 6667) and logs a warning; the image refuses instead when `/etc/jircd` exists without the file. A path given as an argument must exist. An empty file is valid and every key has a default. An invalid value stops the server (`Refusing to start:` and the key name, exit status 1) or, on a reload, is rejected and the running configuration stays.
+The server reads one YAML file at startup: the first command-line argument, else [`JIRCD_CONFIG`](#environment-variables), else `jircd.yaml` in the working directory (`/etc/jircd/jircd.yaml` in the container image). If no path was given and that default file does not exist, the server starts with built-in defaults (an open plaintext listener on port 6667) and logs a warning; the image refuses instead when `/etc/jircd` exists without the file. A path given as an argument or in `JIRCD_CONFIG` must exist. An empty file is valid and every key has a default. An invalid value stops the server (`Refusing to start:` and the key name, exit status 1) or, on a reload, is rejected and the running configuration stays.
 
 Top-level keys the loader does not know are ignored, except inside `logging`, where an unknown key is an error. The annotated schema is in [`contracts/server-configuration.md`](https://github.com/jircd/jircd-server/blob/main/specs/001-ircv3-server/contracts/server-configuration.md); a sample for containers is [`deploy/container/jircd.yaml`](https://github.com/jircd/jircd-server/blob/main/deploy/container/jircd.yaml).
 
 **Reload** says what `SIGHUP` or `REHASH` does with a changed value (see [Reload and stop](reload-stop.md)): *applies* means the running server uses it; *new connections* means connections already open keep the old value; *restart* means the new value is validated but only a restart applies it.
 
+## Environment variables
+
+Three settings can also come from the environment, so a container needs no mounted file for them.
+
+| Variable | Sets | Rules |
+| --- | --- | --- |
+| `JIRCD_CONFIG` | the configuration file's path | A given path: a file that is missing, unreadable, a directory or invalid stops the server, also when it is the image's default path. |
+| `JIRCD_SERVER_NAME` | `serverName` | Contains a `.`, holds no whitespace or control characters, does not start with `:`, and fits the same reply limits as `serverName`. |
+| `JIRCD_LISTEN_PORT` | the port of the default plaintext listener | Digits `0`–`9` only, 0 to 65535. Refused when the file defines `listeners`: set the port there instead. An empty `listeners` list defines none. |
+
+- **Precedence**, lowest to highest: built-in defaults, the file, the environment, the command line. The only setting on the command line is the path, so an argument wins over `JIRCD_CONFIG`.
+- **Empty means unset**, for all three.
+- The variables are read at startup and apply again on every [reload](reload-stop.md). Change one by restarting the server. The file is still checked in full, including a `serverName` that `JIRCD_SERVER_NAME` overrides. A reload that adds `listeners` while `JIRCD_LISTEN_PORT` is set is rejected.
+- An invalid value stops the server with a message that names the variable and the rule, not the value. The path in `JIRCD_CONFIG` is the exception: it is named like any given path when its file cannot be used, so never put a secret there.
+- In a container, `JIRCD_LISTEN_PORT` is the port inside it: publish the same one, for example `-e JIRCD_LISTEN_PORT=6668 -p 6668:6668`.
+
 ## Identity and limits
 
 | Key | Type, range | Default | Reload | Effect |
 | --- | --- | --- | --- | --- |
-| `serverName` | string containing a `.` | the machine's host name, with `.local` appended if it has no dot (`localhost.local` if unknown) | restart | Name the server uses in replies. |
+| `serverName` | string containing a `.` | the machine's host name, with `.local` appended if it has no dot (`localhost.local` if unknown) | restart | Name the server uses in replies. `JIRCD_SERVER_NAME` overrides it. |
 | `nicknameMaxLength` | integer 1–400 | 9 | applies | Longest nickname accepted. |
 | `channelNameMaxLength` | integer 1–400 | 50 | applies | Longest channel name accepted. |
 | `topicMaxLength` | integer 1–400 | 390 | applies | Longest topic accepted. |
@@ -53,7 +69,7 @@ listeners:
     keyPath: /etc/jircd/key.pem
 ```
 
-With no `listeners` (absent or empty) the server opens one plaintext listener on port 6667. Listeners need a restart to change; `REHASH` and `SIGHUP` validate them but do not rebind sockets.
+With no `listeners` (absent or empty) the server opens one plaintext listener on port 6667, or on [`JIRCD_LISTEN_PORT`](#environment-variables). Listeners need a restart to change; `REHASH` and `SIGHUP` validate them but do not rebind sockets.
 
 | Key | Type | Default | Effect |
 | --- | --- | --- | --- |

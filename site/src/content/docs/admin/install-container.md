@@ -32,6 +32,15 @@ docker run --rm -p 6667:6667 ghcr.io/jircd/jircd-server:jvm
 
 It uses built-in defaults: a plaintext listener on port 6667 that anyone who can reach it may use, no operator credentials and no optional capabilities or extensions. It logs a warning saying so. **A forgotten mount is not detected.** The same happens with no `-v` at all, a mistyped mount target (such as `/etc/jirc`) or a manifest that lost its volume. To make the file required, pass its path as the command (`docker run … ghcr.io/jircd/jircd-server:jvm /etc/jircd/jircd.yaml`): a forgotten mount then refuses to start. A folder mounted at `/etc/jircd` without `jircd.yaml` is refused, including one that holds only certificates.
 
+To set the server name or the port without a file, use [environment variables](configuration.md#environment-variables):
+
+```bash
+docker run --rm -p 6668:6668 -e JIRCD_SERVER_NAME=irc.example.org -e JIRCD_LISTEN_PORT=6668 \
+  ghcr.io/jircd/jircd-server:jvm
+```
+
+Without `JIRCD_SERVER_NAME` or a `serverName`, the name is the container's host name, with `.local` appended if it has no dot. An empty value counts as unset. Both variables override a mounted file, except that `JIRCD_LISTEN_PORT` is refused when the file defines `listeners`, as the sample below does. `-p` publishes a port and does not change what the server binds, so publish the port you set.
+
 Create `/srv/jircd` and download the sample as a raw YAML file. Edit `serverName` to a hostname that identifies your server, then keep the configuration, certificates and keys outside the repository:
 
 ```bash
@@ -65,7 +74,7 @@ docker run -d --read-only -p 6667:6667 -p 6697:6697 \
 
 ## What to know
 
-- **Configuration path.** With no path given, the server reads `/etc/jircd/jircd.yaml`, or uses built-in defaults when nothing is mounted at `/etc/jircd`. Pass another path as the container command to use that file instead; it must exist. A refused configuration (a given file that is missing, unreadable, a directory or invalid, or a mounted `/etc/jircd` without `jircd.yaml`) makes the container exit with status 1 and a `Refusing to start:` line. See [Configuration](configuration.md) for every key.
+- **Configuration path.** With no path given, the server reads `/etc/jircd/jircd.yaml`, or uses built-in defaults when nothing is mounted at `/etc/jircd`. Pass another path as the container command, or set `JIRCD_CONFIG`, to use that file instead; it must exist. The command wins over `JIRCD_CONFIG`, which wins over the default. A refused configuration (a given file that is missing, unreadable, a directory or invalid, or a mounted `/etc/jircd` without `jircd.yaml`) makes the container exit with status 1 and a `Refusing to start:` line. See [Configuration](configuration.md) for every key.
 - **User.** The server is PID 1 and runs as uid/gid 65532. Mounted files must be readable by that user (a private key: mode 640, group 65532), and the directory and all its ancestors must be traversable by it.
 - **Ports.** 6667 (plaintext) and 6697 (TLS) are declared. The configured listeners decide what is bound, so publish what you configured. Port 6697 answers only once a TLS listener is configured.
 - **Read-only root.** Nothing is written to the container's filesystem by default, so `--read-only` works. The working directory `/opt/jircd` is read-only: use absolute paths for every path in the configuration.

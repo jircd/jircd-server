@@ -8,6 +8,11 @@ validation behavior it MUST provide (FR-011, FR-012, FR-034).
 
 ## Schema (YAML, see research.md "Configuration format")
 
+The environment can override `serverName` and set the default listener's port
+(`JIRCD_SERVER_NAME`, `JIRCD_LISTEN_PORT`;
+[spec 019's startup contract](../../019-start-without-config/contracts/startup-contract.md)).
+The file is validated in full either way.
+
 ```yaml
 serverName: irc.example.net  # optional (FR-050) — source prefix on every server-originated
                               # message; if omitted, falls back to the deployment host's own

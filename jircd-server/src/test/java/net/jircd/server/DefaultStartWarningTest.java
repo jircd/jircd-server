@@ -28,6 +28,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import net.jircd.core.config.ConfigurationSource;
+import net.jircd.core.config.Overrides;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -133,6 +134,27 @@ class DefaultStartWarningTest {
         SighupReloadHandler.reload(application.reloader());
 
         assertThat(warnings()).isEmpty();
+    }
+
+    @Test
+    void anOverriddenPortIsStillWarnedAboutWithTheBoundPort() throws Exception {
+        Path file = dir.resolve("jircd.yaml");
+        application =
+                new JircdServerApplication(
+                        new ConfigurationSource(file, ConfigurationSource.WhenAbsent.DEFAULTS),
+                        Overrides.of(null, "0"));
+        application.start();
+        String expected =
+                "No configuration file at "
+                        + file
+                        + "; using built-in defaults. Plaintext (unencrypted) listener open on port "
+                        + application.plaintextPort()
+                        + ".";
+
+        SighupReloadHandler.reload(application.reloader());
+
+        assertThat(application.plaintextPort()).isPositive();
+        assertThat(warnings()).containsExactly(expected, expected);
     }
 
     private void start(Path file) throws Exception {
