@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-18
 
-**Status**: Implemented
+**Status**: Implemented, except the download additions of #219, which are pending: the fixed-name release archives (FR-017; no release has been published with them yet) and the site's Download page, button and archive quick start (User Story 1 scenario 5, FR-018 to FR-021, SC-010), which wait for the first stable release
 
 **Input**: User description: "Replace the 2010 legacy GitHub Pages site (one auto-generated page at jircd.org) with a modern project site that is the project's front page. The README becomes a short quick guide; the details move to documentation guides on the site. Javadoc for the extension API is published with it."
 
@@ -24,6 +24,7 @@ Someone follows the project's public address (`jircd.org`), or the link in the r
 2. **Given** a visitor who types `jircd.org` or `www.jircd.org`, **When** the page loads, **Then** it is the new site, served over HTTPS with a valid certificate, and no content of the 2010 page remains.
 3. **Given** a visitor on a phone, **When** they open any page, **Then** the page is readable without horizontal scrolling and the navigation is reachable.
 4. **Given** a visitor who prefers a dark colour scheme, **When** they open the site, **Then** the site follows that preference and stays readable.
+5. **Given** a stable release and a visitor on the home page who wants the server without a container or a source build, **When** they follow the download links, **Then** they reach the release archive in at most two clicks.
 
 ---
 
@@ -114,6 +115,7 @@ A person who lands on the repository's page wants a short README: what the proje
 - A pull request from a fork has no secrets: the site and link checks still run, since they need none.
 - A guide describes a setting or capability that the code no longer has: the claims check before each pull request catches it; the pull request does not merge with known inaccuracies.
 - The Javadoc build finds an error in a documented type: the build fails the pull request, as the rest of the project's build does.
+- No stable release exists yet: GitHub's "latest release" skips pre-releases, so the fixed download addresses return 404, and the Download page, button and archive quick start are not published.
 - A visitor with scripts disabled: reading the guides and navigating keep working.
 - The custom address stops resolving to the site after the source switch: the cut-over steps keep the old page up until the new deployment is verified, and the cut-over is reversible.
 
@@ -137,6 +139,11 @@ A person who lands on the repository's page wants a short README: what the proje
 - **FR-014**: The site MUST be usable on narrow screens, follow the visitor's light or dark preference, offer page search, and keep a consistent navigation across the four sections, with the project's brand colour and logo and no further custom design.
 - **FR-015**: The feature MUST NOT regress the existing build: `./gradlew build` (tests, Spotless, SpotBugs, PMD, coverage floor, dependency verification), SonarCloud and CI keep passing. The Node documentation tool chain MUST be required only by the documentation job and for local preview, never by the server build; the API reference's Javadoc task needs only the JDK and is part of `./gradlew build`, so a broken Javadoc comment in the published packages fails CI and local builds.
 - **FR-016**: Delivery MUST be split into stacked pull requests, each passing the build on its own and staying near 120,000 diff characters (Sourcery's limit is 150,000), the lockfile being kept out of the review bots by path filters (a CodeRabbit path filter in the repository, the Sourcery Path Filter in its dashboard): spec documents and bot filters; site skeleton, home page, publishing workflow and API reference; guides and README rewrite.
+- **FR-017**: Every release, pre-releases included, MUST publish its standalone archives under the fixed names `jircd-server.zip` and `jircd-server.tar`, next to the versioned ones.
+- **FR-018**: The site MUST have a Download page, linked in the sidebar, with links to `https://github.com/jircd/jircd-server/releases/latest/download/jircd-server.zip` and `.../jircd-server.tar`, the requirement of Java 25 to run the server, the container image command, and links to the latest release's notes and to all releases.
+- **FR-019**: The home page hero MUST have a Download button.
+- **FR-020**: The standalone quick start, on the home page and in the Administrator Guide's standalone build page, MUST use the release archive (download, unpack, run), with building from source below it. Its steps MUST NOT depend on the version, although the folder inside the archive may contain it.
+- **FR-021**: The Download page, the button and the archive quick start MUST be published only after both fixed download addresses work, which is after the first stable release, since GitHub's "latest release" skips pre-releases.
 
 ### Key Entities
 
@@ -159,15 +166,16 @@ A person who lands on the repository's page wants a short README: what the proje
 - **SC-007**: Each of the three pull requests passes `./gradlew build` and stays under 150,000 diff characters (target 120,000).
 - **SC-008**: Site pages meet a basic accessibility and responsiveness bar: readable at 320 px width, text contrast sufficient in both colour schemes, keyboard-navigable.
 - **SC-009**: The cut-over causes no outage of `jircd.org` longer than the time for the platform to switch sources, and HTTPS stays valid.
+- **SC-010**: Both fixed download links fetch the newest stable release's archives, and keep doing so after the next release with no change to the site.
 
 ## Assumptions
 
 - The site's visitors are IRC users, operators and developers, in that order of frequency; English only.
 - The generator is Astro Starlight; Zensical was rejected as too new (0.1.0) and Docusaurus as heavier than needed (the choice is recorded in `research.md`).
-- Versioned documentation is not needed: the project is `0.1.0-SNAPSHOT` with no release yet.
+- Versioned documentation is not needed: the project has no stable release yet, only pre-releases (`v0.1.0-alpha`, `v0.1.0-beta.1`, `v0.1.0-beta.2`).
 - Blog, translations and custom design beyond the theme, brand colour and logo are out of scope.
 - GitHub Pages remains the host, with the existing `jircd.org` custom domain.
-- Tracking issue: #159. The home page lives with the guides in `site/src/content/docs/`; top-level `docs/README.md` points there.
+- Tracking issues: #159, and #219 for the download additions. The home page lives with the guides in `site/src/content/docs/`; top-level `docs/README.md` points there.
 - The API reference covers the extension API only (`net.jircd.core.extension` and `net.jircd.core.extension.capability`, plus only the packages and types their public signatures use; internal protocol machinery is not published); the rest of the server's internals are not published as Javadoc.
 - `CONTRIBUTING.md`, `SECURITY.md` and the spec-kit documents under `specs/` stay where they are and are linked, not copied.
 - The README keeps its current badges.
