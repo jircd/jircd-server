@@ -75,40 +75,10 @@ public final class UserModeCommandHandler implements CommandHandler {
         List<ModeChange> applied = new ArrayList<>();
 
         for (ModeChange change : changes) {
-            UserMode mode = findByFlag(change.flag());
-            if (mode == null) {
-                Replies.sendFitted(
-                        session,
-                        serverName.get(),
-                        NumericReply.ERR_UMODEUNKNOWNFLAG,
-                        List.of(),
-                        "Unknown MODE flag");
+            if (!applyChange(session, change)) {
                 break;
             }
-            if (change.sign() == '+') {
-                if (session.userModes().contains(mode)) {
-                    applied.add(change); // already set — harmless no-op
-                    continue;
-                }
-                if (!mode.clientSettable()) {
-                    Replies.sendFitted(
-                            session,
-                            serverName.get(),
-                            NumericReply.ERR_NOPRIVILEGES,
-                            List.of(),
-                            "Permission Denied- You're not an IRC operator");
-                    break;
-                }
-                session.setUserMode(mode);
-                applied.add(change);
-            } else {
-                if (mode == UserMode.OPERATOR) {
-                    session.revokeAdministratorPrivilege();
-                } else {
-                    session.clearUserMode(mode);
-                }
-                applied.add(change);
-            }
+            applied.add(change);
         }
 
         if (!applied.isEmpty() && session.writer() != null) {
@@ -120,6 +90,50 @@ public final class UserModeCommandHandler implements CommandHandler {
                                     Command.MODE,
                                     "MODE",
                                     List.of(session.nickname(), ModeEcho.format(applied))));
+        }
+    }
+
+    // Applies one change; false means the command stops here, after the error reply.
+    private boolean applyChange(ClientSession session, ModeChange change) {
+        UserMode mode = findByFlag(change.flag());
+        if (mode == null) {
+            Replies.sendFitted(
+                    session,
+                    serverName.get(),
+                    NumericReply.ERR_UMODEUNKNOWNFLAG,
+                    List.of(),
+                    "Unknown MODE flag");
+            return false;
+        }
+        if (change.sign() == '+') {
+            return set(session, mode);
+        }
+        unset(session, mode);
+        return true;
+    }
+
+    private boolean set(ClientSession session, UserMode mode) {
+        if (session.userModes().contains(mode)) {
+            return true; // already set — harmless no-op, echoed even if not client-settable
+        }
+        if (!mode.clientSettable()) {
+            Replies.sendFitted(
+                    session,
+                    serverName.get(),
+                    NumericReply.ERR_NOPRIVILEGES,
+                    List.of(),
+                    "Permission Denied- You're not an IRC operator");
+            return false;
+        }
+        session.setUserMode(mode);
+        return true;
+    }
+
+    private static void unset(ClientSession session, UserMode mode) {
+        if (mode == UserMode.OPERATOR) {
+            session.revokeAdministratorPrivilege();
+        } else {
+            session.clearUserMode(mode);
         }
     }
 
