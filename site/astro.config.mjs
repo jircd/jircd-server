@@ -19,6 +19,7 @@ export default defineConfig({
       social: [{ icon: 'github', label: 'GitHub', href: 'https://github.com/jircd/jircd-server' }],
       customCss: ['./src/styles/custom.css'],
       sidebar: [
+        { label: 'Download', slug: 'download' },
         { label: 'User Guide', items: [{ autogenerate: { directory: 'user' } }] },
         { label: 'Administrator Guide', items: [{ autogenerate: { directory: 'admin' } }] },
         { label: 'Developer Guide', items: [{ autogenerate: { directory: 'developer' } }] },

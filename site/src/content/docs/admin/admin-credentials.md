@@ -23,11 +23,9 @@ OPER work increases with bcrypt cost and Argon2id memory and iterations, so a la
 
 ## Generate a hash
 
-Use `jshell` against the jars already bundled in a standalone build ([Run a standalone build](install-standalone.md)):
+Use `jshell` against the jars bundled with a standalone server ([Run a standalone server](install-standalone.md)). `jshell` comes with a JDK, not with a Java runtime alone. From the server's directory, the one that holds `bin/` and `lib/` (an unpacked archive or a source build):
 
 ```bash
-./gradlew :jircd-server:installDist
-cd jircd-server/build/install/jircd-server
 jshell --class-path "lib/*"
 ```
 

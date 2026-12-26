@@ -109,4 +109,4 @@ services:
 - **linux/amd64 only** for the published image. Build it yourself for another architecture.
 - A native build or smoke-test failure fails CI, but a performance shortfall does not.
 
-To run without a container, see [Run a standalone build](install-standalone.md).
+To run without a container, see [Run a standalone server](install-standalone.md).

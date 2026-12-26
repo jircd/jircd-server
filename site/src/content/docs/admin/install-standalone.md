@@ -1,24 +1,30 @@
 ---
-title: Run a standalone build
-description: Build a distribution with Gradle and run jircd without Gradle or a container.
+title: Run a standalone server
+description: Download a release archive, or build one from source, and run jircd without a container.
 sidebar:
   order: 2
 ---
 
-You need JDK 25 to build and to run the distribution.
+To run a release archive you need Java 25 and nothing else; check with `java -version`. The launcher uses `JAVA_HOME` if it is set, and otherwise `java` from the `PATH`. You need JDK 25 only to [build from source](#build-from-source).
 
-`./gradlew :jircd-server:run` is for development only: it stays attached to Gradle and reads `jircd-server/jircd.yaml` if it exists; without it, it starts with built-in defaults, an open plaintext listener on port 6667, and a warning. For a standalone install, build a distribution:
+## Download and unpack
 
 ```bash
-./gradlew :jircd-server:installDist
+curl -fLO https://github.com/jircd/jircd-server/releases/latest/download/jircd-server.tar
+mkdir jircd
+tar -xf jircd-server.tar -C jircd --strip-components 1
+cd jircd
 ```
 
-This produces `jircd-server/build/install/jircd-server/`. It holds a `bin/jircd-server` launcher (and a `.bat` file) and every runtime dependency in `lib/`. The bundled capability and extension jars are in `lib/` too; the server finds them with `ServiceLoader` at startup.
+This gets the newest stable release; the [Download](../download.md) page has the zip and the release notes. The folder inside either archive is named after the version. `--strip-components 1` drops it, so these commands work for every release. If you use the zip, unzip it and go into that folder; on Windows, run `bin\jircd-server.bat`.
+
+The `jircd` directory holds a `bin/jircd-server` launcher (and a `.bat` file) and every runtime dependency in `lib/`. The bundled capability and extension jars are in `lib/` too; the server finds them with `ServiceLoader` at startup.
+
+## Run
 
 The server takes the configuration path as its first argument, else from `JIRCD_CONFIG`, and defaults to `jircd.yaml` in the working directory. Without that file the server starts with built-in defaults, an open plaintext listener on port 6667, and logs a warning naming the path it tried; running from the wrong directory does the same. An empty file is valid and also loads every default, including a server name based on the machine's hostname. To use a public hostname, set `serverName` in the configuration. For a first run:
 
 ```bash
-cd jircd-server/build/install/jircd-server
 bin/jircd-server >jircd.log 2>&1 &
 echo $! > jircd.pid
 tail -f jircd.log
@@ -46,8 +52,17 @@ The empty configuration enables no optional capabilities or extensions, only cor
 
 Reload the configuration with `kill -HUP "$(cat jircd.pid)"`. Check the new `jircd.log` entry: a clean reload logs `Configuration reloaded via SIGHUP`, a rejected reload logs `SIGHUP reload failed, running configuration left untouched`, and a partial reload warns `Configuration reloaded via SIGHUP, but could not apply <extension>: <reason>`; the configuration applied, but that extension change did not, so fix it and reload again. Stop with `kill -TERM "$(cat jircd.pid)"` (or Ctrl-C if running in the foreground); see [Reload and stop](reload-stop.md).
 
-## Archives
+## Build from source
 
-`distZip` and `distTar` produce a distributable archive in `jircd-server/build/distributions/`. Prebuilt archives are on the [Releases page](https://github.com/jircd/jircd-server/releases): pushing a `vX.Y.Z` tag builds and publishes them with the [release workflow](https://github.com/jircd/jircd-server/blob/main/.github/workflows/release.yml).
+Building needs JDK 25. From a checkout of the [repository](https://github.com/jircd/jircd-server):
+
+```bash
+./gradlew :jircd-server:installDist
+cd jircd-server/build/install/jircd-server
+```
+
+That directory has the same `bin/` and `lib/` as an unpacked archive, so [Run](#run) applies to it too. `distZip` and `distTar` produce the archives in `jircd-server/build/distributions/`. The published ones are on the [Releases page](https://github.com/jircd/jircd-server/releases): pushing a `vX.Y.Z` tag builds and publishes them with the [release workflow](https://github.com/jircd/jircd-server/blob/main/.github/workflows/release.yml).
+
+`./gradlew :jircd-server:run` is for development only: it stays attached to Gradle and reads `jircd-server/jircd.yaml` if it exists; without it, it starts with built-in defaults, an open plaintext listener on port 6667, and a warning.
 
 To run in a container instead, see [Run jircd in a container](install-container.md).

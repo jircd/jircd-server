@@ -76,20 +76,24 @@ for image tags, permissions, native images, Compose and logging.
 
 ## Quick start: standalone
 
-Building and running require JDK 25. From a checkout:
+You need Java 25 to run the newest stable release (check with `java -version`):
 
 ```bash
-./gradlew :jircd-server:installDist
-cd jircd-server/build/install/jircd-server
+curl -fLO https://github.com/jircd/jircd-server/releases/latest/download/jircd-server.tar
+mkdir jircd
+tar -xf jircd-server.tar -C jircd --strip-components 1
+cd jircd
 bin/jircd-server
 ```
 
-The standalone distribution includes runtime dependencies; Gradle is not needed to run it. Without a
-`jircd.yaml` in the working directory, the server uses built-in defaults: an open, unencrypted
-listener on port 6667, and a warning in the log. Running it from the wrong directory does the same.
-To develop with Gradle, use `./gradlew :jircd-server:run` (it reads `jircd-server/jircd.yaml` if it
-exists). See [standalone installation](https://jircd.org/admin/install-standalone/)
-for archives and releases.
+Without a `jircd.yaml` in the working directory, the server uses built-in defaults: an open,
+unencrypted listener on port 6667, and a warning in the log. Running it from the wrong directory does
+the same. See [standalone installation](https://jircd.org/admin/install-standalone/) for the zip,
+configuration, reload and stop.
+
+To build from source (JDK 25), run `./gradlew :jircd-server:installDist`, then `bin/jircd-server` in
+`jircd-server/build/install/jircd-server`. To develop, use `./gradlew :jircd-server:run` (it reads
+`jircd-server/jircd.yaml` if it exists).
 
 ## Connect
 

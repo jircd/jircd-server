@@ -9,6 +9,7 @@ Source paths are relative to the repository root. The canonical home page and gu
 | URL | Source | Migrates from | Audience |
 | --- | --- | --- | --- |
 | `/` | `site/src/content/docs/index.mdx` (Starlight splash; GitHub shows MDX as source, acceptable for one page) | README §What is JIRCD? (implemented IRC features, links to the releases) | all |
+| `/download/` | `site/src/content/docs/download.md` | the release and container workflows | visitor |
 | `/user/connecting/` | `site/src/content/docs/user/connecting.md` | new, from the sample configuration and `deploy/` | user |
 | `/user/tls/` | `site/src/content/docs/user/tls.md` | README §Getting started (TLS) | user |
 | `/user/commands/` | `site/src/content/docs/user/commands.md` | handler classes and README mentions | user |
@@ -35,7 +36,7 @@ README section "What is JIRCD?" has its home on `/`, which presents the implemen
 
 ## Page rules
 
-- Every guide has frontmatter with `title`, `description` and `sidebar.order`; the sidebar of each section is generated from the files.
+- Every guide has frontmatter with `title`, `description` and `sidebar.order`; the sidebar of each section is generated from the files. The Download page is a top-level page, not a guide: it is the first sidebar link and needs no `sidebar.order`.
 - Links between guides are relative `.md` links (they work on GitHub); the build rewrites them to site URLs and fails if the target is missing.
 - Guide filename path segments (without the `.md` or `.mdx` extension) use only ASCII letters, numbers, underscores, and hyphens; the final filename segment must not start with an underscore because Starlight excludes such files. This lets `github-slugger` preserve the lowercased route for published guides.
 - Links to code, specs or configuration samples use absolute `https://github.com/jircd/jircd-server/blob/main/...` URLs.
