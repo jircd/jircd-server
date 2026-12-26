@@ -47,11 +47,14 @@ Expected: the outcomes of Story 2, scenarios 1–2. Making the file invalid befo
 ## 4. Failure messages
 
 ```bash
-docker run --rm jircd:jvm                                # no mount
-# -> "Refusing to start: Configuration file not found: /etc/jircd/jircd.yaml", exit status 1
+empty=$(mktemp -d) && chmod 755 "$empty"   # uid 65532 must be able to search it
+docker run --rm -v "$empty:/etc/jircd:ro" jircd:jvm
+# -> "... Configuration file not found: /etc/jircd/jircd.yaml", exit status 1
 chmod 600 deploy/container/jircd.yaml && docker run --rm -v "$PWD/deploy/container:/etc/jircd:ro" jircd:jvm
 # -> "Refusing to start: Configuration file not readable by this user: /etc/jircd/jircd.yaml" (uid 65532)
 ```
+
+With no `-v` and no path argument the server starts with built-in defaults and a warning (spec 019).
 
 Docker Desktop for macOS ignores host permissions on bind mounts, so there the server starts despite the `chmod 600`. Use a volume holding a root-owned file instead:
 

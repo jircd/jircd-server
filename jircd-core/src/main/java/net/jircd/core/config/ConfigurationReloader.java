@@ -51,27 +51,54 @@ public final class ConfigurationReloader {
     private static final Logger LOG = LoggerFactory.getLogger(ConfigurationReloader.class);
 
     private final List<Consumer<ServerConfiguration>> listeners = new CopyOnWriteArrayList<>();
-    private final Path configPath;
+    private final ConfigurationSource source;
     private final ConfigurationLoader loader;
     private final ExtensionRegistry extensionRegistry;
     private final String runningServerName;
     private volatile ServerConfiguration current;
+    // Set, never cleared, when a configuration read from a file is published. Guarded by delivery
+    // for writes.
+    private volatile boolean fileLoaded;
     private final Object delivery = new Object();
     // Guarded by delivery.
     private long publishedSequence;
     private long deliveredSequence;
     private boolean delivering;
 
+    /** A reloader of the file at {@code configPath}, which is required. */
     public ConfigurationReloader(
             Path configPath,
             ConfigurationLoader loader,
             ExtensionRegistry extensionRegistry,
             ServerConfiguration initial) {
-        this.configPath = configPath;
+        this(
+                new ConfigurationSource(configPath, ConfigurationSource.WhenAbsent.REFUSE),
+                loader,
+                extensionRegistry,
+                new ConfigurationLoader.Loaded(initial, true));
+    }
+
+    /**
+     * A reloader of {@code source}, starting from what was loaded from it. An absent file is
+     * allowed as the source says until a configuration read from a file has been published; from
+     * then on the file is required.
+     */
+    public ConfigurationReloader(
+            ConfigurationSource source,
+            ConfigurationLoader loader,
+            ExtensionRegistry extensionRegistry,
+            ConfigurationLoader.Loaded initial) {
+        this.source = source;
         this.loader = loader;
         this.extensionRegistry = extensionRegistry;
-        this.current = initial;
-        this.runningServerName = initial.serverName();
+        this.current = initial.configuration();
+        this.runningServerName = initial.configuration().serverName();
+        this.fileLoaded = initial.fromFile();
+    }
+
+    /** Whether any configuration published so far was read from a file. */
+    public boolean fileLoaded() {
+        return fileLoaded;
     }
 
     public ServerConfiguration current() {
@@ -102,7 +129,7 @@ public final class ConfigurationReloader {
     }
 
     public Path configPath() {
-        return configPath;
+        return source.path();
     }
 
     /**
@@ -240,8 +267,13 @@ public final class ConfigurationReloader {
      */
     private synchronized ReloadOutcome reloadSerialized(boolean[] published)
             throws ConfigurationException, IOException {
-        ServerConfiguration reloaded;
-        reloaded = loader.load(configPath);
+        ConfigurationLoader.Loaded loaded =
+                loader.load(
+                        fileLoaded
+                                ? new ConfigurationSource(
+                                        source.path(), ConfigurationSource.WhenAbsent.REFUSE)
+                                : source);
+        ServerConfiguration reloaded = loaded.configuration();
         loader.checkReplyBudgets(
                 runningServerName, reloaded.nicknameMaxLength(), reloaded.channelNameMaxLength());
         ExtensionRegistry.DesiredState desired =
@@ -261,6 +293,7 @@ public final class ConfigurationReloader {
                             () -> {
                                 synchronized (delivery) {
                                     this.current = reloaded;
+                                    if (loaded.fromFile()) fileLoaded = true;
                                     publishedSequence++;
                                 }
                                 published[0] = true;

@@ -33,7 +33,20 @@ See [the full table of commands and features](https://jircd.org/#irc-support).
 Images are published to GitHub Container Registry as `ghcr.io/jircd/jircd-server`. The `jvm` image
 supports `linux/amd64` and `linux/arm64`; `latest` points to the JVM image. Both follow the `main`
 branch; to stay on one version, use its number without the `v` as the tag (`X.Y.Z`), from the
-[releases page](https://github.com/jircd/jircd-server/releases). Start with the
+[releases page](https://github.com/jircd/jircd-server/releases).
+
+To try it, no configuration file is needed:
+
+```bash
+docker run --rm -p 6667:6667 ghcr.io/jircd/jircd-server:jvm
+```
+
+That server is open to anyone who can reach port 6667, and it does not encrypt: built-in defaults
+mean a plaintext listener and a warning in the log. The same happens when you meant to mount a
+configuration and did not, or mistyped the mount target: the server cannot detect it. A folder
+mounted at `/etc/jircd` without `jircd.yaml` is refused.
+
+To configure it, start with the
 [sample configuration](https://github.com/jircd/jircd-server/blob/main/deploy/container/jircd.yaml)
 and put it, certificates and keys in `/srv/jircd`:
 
@@ -55,13 +68,14 @@ Building and running require JDK 25. From a checkout:
 ```bash
 ./gradlew :jircd-server:installDist
 cd jircd-server/build/install/jircd-server
-touch jircd.yaml
 bin/jircd-server
 ```
 
-The standalone distribution includes runtime dependencies; Gradle is not needed to run it. The
-empty configuration uses defaults and listens on port 6667 without TLS. To develop with Gradle,
-use `./gradlew :jircd-server:run` (it needs `jircd-server/jircd.yaml`; an empty file is valid). See [standalone installation](https://jircd.org/admin/install-standalone/)
+The standalone distribution includes runtime dependencies; Gradle is not needed to run it. Without a
+`jircd.yaml` in the working directory, the server uses built-in defaults: an open, unencrypted
+listener on port 6667, and a warning in the log. Running it from the wrong directory does the same.
+To develop with Gradle, use `./gradlew :jircd-server:run` (it reads `jircd-server/jircd.yaml` if it
+exists). See [standalone installation](https://jircd.org/admin/install-standalone/)
 for archives and releases.
 
 ## Connect

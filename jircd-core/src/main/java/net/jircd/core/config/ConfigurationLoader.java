@@ -136,6 +136,21 @@ public final class ConfigurationLoader {
         return e;
     }
 
+    /** A loaded configuration, and whether it was read from a file or is the built-in defaults. */
+    public record Loaded(ServerConfiguration configuration, boolean fromFile) {}
+
+    /**
+     * Loads the configuration of {@code source}: the built-in defaults when its file is absent and
+     * it allows that, otherwise the file, as {@link #load(Path)} does. A file that disappears after
+     * it was found present is refused as not found.
+     */
+    public Loaded load(ConfigurationSource source) throws ConfigurationException, IOException {
+        if (source.isAbsent()) {
+            return new Loaded(load(InputStream.nullInputStream(), source.path()), false);
+        }
+        return new Loaded(load(source.path()), true);
+    }
+
     public ServerConfiguration load(InputStream yamlInput) throws ConfigurationException {
         return load(yamlInput, null);
     }

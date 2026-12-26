@@ -49,11 +49,12 @@ COPY --from=build /src/jircd-server/build/install/jircd-server/lib/ /opt/jircd/l
 WORKDIR /opt/jircd
 USER 65532:65532
 EXPOSE 6667 6697
+# Read when no path is passed as the command (spec 019); not for operators to set.
+ENV JIRCD_IMAGE_CONFIG=/etc/jircd/jircd.yaml
 # Exec form, so the server is PID 1 and receives HUP (reload) and TERM (graceful shutdown).
 # MaxRAMPercentage sizes the heap from the container's memory limit; -UsePerfData keeps the JVM
 # from writing /tmp/hsperfdata_*, so the image runs with a read-only root filesystem.
 ENTRYPOINT ["/usr/bin/java", "-XX:MaxRAMPercentage=75", "-XX:-UsePerfData", "-cp", "/opt/jircd/lib/*", "net.jircd.server.JircdServerApplication"]
-CMD ["/etc/jircd/jircd.yaml"]
 
 # ---------------------------------------------------------------------------------------------
 # native-build: compiles the native executable with GraalVM Community. It runs on the target
@@ -86,9 +87,10 @@ COPY --from=native-build /src/jircd-server/build/native/nativeCompile/jircd /opt
 WORKDIR /opt/jircd
 USER 65532:65532
 EXPOSE 6667 6697
+# Read when no path is passed as the command (spec 019); not for operators to set.
+ENV JIRCD_IMAGE_CONFIG=/etc/jircd/jircd.yaml
 # Exec form, so the server is PID 1 and receives HUP (reload) and TERM (graceful shutdown).
 ENTRYPOINT ["/opt/jircd/jircd"]
-CMD ["/etc/jircd/jircd.yaml"]
 
 # ---------------------------------------------------------------------------------------------
 # default: the last stage is what a plain `docker build .` (no --target) builds, so it must be the

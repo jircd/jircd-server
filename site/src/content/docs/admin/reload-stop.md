@@ -9,6 +9,8 @@ sidebar:
 
 `SIGHUP` (or an operator's `REHASH`) re-reads the configuration file. An invalid file is rejected and the running configuration stays. If a capability or extension fails to apply, the new configuration still applies but that extension change does not; `REHASH` reports the failure as a `NOTICE`, while `SIGHUP` logs a `WARN` such as `Configuration reloaded via SIGHUP, but could not apply <extension>: <reason>`. Fix the extension problem and reload again.
 
+A server that started without a file (see [Configuration](configuration.md)) looks at the same path again. A file that has appeared there is applied as on any reload, so listener and `serverName` changes still need a restart. While there is still none, the reload applies the built-in defaults and repeats the warning. In the container image, a `/etc/jircd` that has appeared without `jircd.yaml` rejects the reload. Once the server has loaded a file, the file is required: removing it rejects the reload and the running configuration stays.
+
 | What | On reload |
 | --- | --- |
 | Listeners (port, bind address, TLS, backlog) | Validated, not rebound. Restart to apply. |
@@ -30,4 +32,4 @@ This takes at most 8 seconds, inside Docker's default 10-second stop window.
 - A client that stops reading, or whose connection has not yet created its session by the deadline, is closed without the `ERROR`, and a warning says how many. A client already disconnecting for another reason (`QUIT`, end of stream, `KILL`, timeout) keeps that outcome.
 - A listener that fails to close during shutdown is logged, not retried: the process exits right after.
 
-A missing or unreadable configuration at startup exits with status 1 and a `Refusing to start:` line.
+At startup, a given configuration that is missing or unreadable, or a default one that exists but cannot be read, exits with status 1 and a `Refusing to start:` line.

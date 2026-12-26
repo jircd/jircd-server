@@ -37,7 +37,7 @@ An operator trying jircd runs the server, or the container image, without creati
 **Acceptance Scenarios**:
 
 1. **Given** no path was given and the default file does not exist, **When** the server starts on a host, **Then** it listens on port 6667 and logs a warning naming the path it tried, the open listener and that it is plaintext.
-2. **Given** the container image with nothing mounted at `/etc/jircd`, **When** it starts, **Then** the same happens.
+2. **Given** the container image with nothing mounted at `/etc/jircd` and no path passed as the command, **When** it starts, **Then** the same happens.
 3. **Given** the image with a folder mounted at `/etc/jircd` that holds no `jircd.yaml`, **When** it starts, **Then** it exits with status 1 naming `/etc/jircd/jircd.yaml`.
 4. **Given** a path given as an argument that is missing, unreadable, a directory or invalid, **When** the server starts, **Then** it refuses, as today.
 5. **Given** a default file that exists but is unreadable, a directory or invalid, **When** the server starts, **Then** it refuses.
@@ -66,7 +66,7 @@ An operator sets the server name, the listening port or the configuration path w
 ### Edge Cases
 
 - A variable set to the empty string counts as not set (Compose substitutes empty strings for undefined variables).
-- The default path is a symbolic link to nothing: it exists, so the server refuses.
+- The default path, or the image's configuration folder, is a symbolic link to nothing: it exists, so the server refuses.
 - The server cannot tell whether the default path exists (a parent is not searchable): it refuses.
 - `JIRCD_LISTEN_PORT` names a port that is in use or that the server may not bind: the existing bind failure.
 - A file is invalid in a setting that a variable overrides: the file is still refused.
@@ -115,7 +115,7 @@ An operator sets the server name, the listening port or the configuration path w
 
 ## Assumptions
 
-- Undetected by design, because nothing exists at `/etc/jircd`: no mount at all, a mistyped mount target, and a manifest that lost its volume. Each starts an open plaintext server with the warning.
+- Undetected by design when no path is given, because nothing exists at `/etc/jircd`: no mount at all, a mistyped mount target, and a manifest that lost its volume. Each starts an open plaintext server with the warning.
 - Built-in defaults have no operator credentials and no optional capabilities or extensions.
 - Out of scope: lists, TLS listeners, `administratorCredentials`, and a variable for every setting. Settings keys and their file validation do not change.
 - The project is unreleased, so the change in the image's behaviour needs no version bump.

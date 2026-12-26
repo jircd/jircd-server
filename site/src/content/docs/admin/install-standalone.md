@@ -7,7 +7,7 @@ sidebar:
 
 You need JDK 25 to build and to run the distribution.
 
-`./gradlew :jircd-server:run` is for development only: it stays attached to Gradle and reads its configuration from `jircd-server/jircd.yaml` (create it first; an empty file is valid). For a standalone install, build a distribution:
+`./gradlew :jircd-server:run` is for development only: it stays attached to Gradle and reads `jircd-server/jircd.yaml` if it exists; without it, it starts with built-in defaults, an open plaintext listener on port 6667, and a warning. For a standalone install, build a distribution:
 
 ```bash
 ./gradlew :jircd-server:installDist
@@ -15,17 +15,16 @@ You need JDK 25 to build and to run the distribution.
 
 This produces `jircd-server/build/install/jircd-server/`. It holds a `bin/jircd-server` launcher (and a `.bat` file) and every runtime dependency in `lib/`. The bundled capability and extension jars are in `lib/` too; the server finds them with `ServiceLoader` at startup.
 
-The server takes the configuration path as its first argument and defaults to `jircd.yaml` in the working directory. An empty file is valid and loads every default, including a server name based on the machine's hostname. To use a public hostname, set `serverName` in the configuration. For a first run:
+The server takes the configuration path as its first argument and defaults to `jircd.yaml` in the working directory. Without that file the server starts with built-in defaults, an open plaintext listener on port 6667, and logs a warning naming the path it tried; running from the wrong directory does the same. An empty file is valid and also loads every default, including a server name based on the machine's hostname. To use a public hostname, set `serverName` in the configuration. For a first run:
 
 ```bash
 cd jircd-server/build/install/jircd-server
-touch jircd.yaml
 bin/jircd-server >jircd.log 2>&1 &
 echo $! > jircd.pid
 tail -f jircd.log
 ```
 
-With no `listeners` entry the server listens on port 6667, plaintext. The PID is saved in `jircd.pid`; logs are written to `jircd.log`, and the startup log should say `jircd started as <serverName>` and report the listener. `tail -f` keeps showing new log lines; use a second terminal in this directory for the connection, reload and stop commands below. To use another file: `bin/jircd-server /path/to/jircd.yaml`. A missing or unreadable file makes the server exit with status 1 and a `Refusing to start:` line.
+With no `listeners` entry the server listens on port 6667, plaintext. The PID is saved in `jircd.pid`; logs are written to `jircd.log`, and the startup log should say `jircd started as <serverName>` and report the listener. `tail -f` keeps showing new log lines; use a second terminal in this directory for the connection, reload and stop commands below. To use another file: `bin/jircd-server /path/to/jircd.yaml`. A file given this way that is missing or unreadable makes the server exit with status 1 and a `Refusing to start:` line, as does a `jircd.yaml` that exists but cannot be read.
 
 Then connect with any IRC client, or a raw TCP tool:
 

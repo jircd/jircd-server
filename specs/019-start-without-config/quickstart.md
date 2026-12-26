@@ -25,7 +25,7 @@ Expected: the warning with port 6667; a client registers. A given missing path (
 
 ```bash
 docker run --rm -p 6667:6667 jircd:jvm                  # warning, serves
-empty=$(mktemp -d)
+empty=$(mktemp -d) && chmod 755 "$empty"                   # uid 65532 must be able to search it
 docker run --rm -v "$empty:/etc/jircd:ro" jircd:jvm     # Configuration file not found, exit 1
 docker image inspect jircd:jvm --format '{{json .Config.Cmd}}'   # null
 ```
