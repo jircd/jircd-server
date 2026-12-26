@@ -53,7 +53,7 @@ public final class ConfigurationLoader {
 
     private static final String WHO_MASK_ENABLED_KEY = "whoMaskEnabled";
     private static final String OPER_REQUIRE_TLS_KEY = "operRequireTls";
-    private static final String SHORTEST_SERVER_NAME = "a.b";
+    private static final String SHORTEST_SERVER_NAME = ".";
 
     private final Set<String> knownCapabilityIds;
     private final Set<String> knownServerExtensionIds;

@@ -57,6 +57,12 @@ public final class Overrides {
         return listenPort;
     }
 
+    /** Carries no value, and no object hash that a test for a leaked value could trip over. */
+    @Override
+    public String toString() {
+        return "Overrides";
+    }
+
     /** A refusal of the server name variable for the given reason. */
     static ConfigurationException refusedServerName(String rule) {
         return ConfigurationException.aboutVariable(SERVER_NAME_VARIABLE + " " + rule);

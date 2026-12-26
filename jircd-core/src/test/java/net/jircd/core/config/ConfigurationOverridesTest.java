@@ -154,8 +154,7 @@ class ConfigurationOverridesTest {
 
     @Test
     void theOverridesDoNotShowTheirValues() throws Exception {
-        assertThat(Overrides.of("secret.example.org", "7000").toString())
-                .doesNotContain("secret", "7000");
+        assertThat(Overrides.of("secret.example.org", "7000")).hasToString("Overrides");
     }
 
     @Test
@@ -180,15 +179,29 @@ class ConfigurationOverridesTest {
         assertThat(refused.messageNaming(absent.path())).isEqualTo(refused.getMessage());
     }
 
+    // At these limits the reply budget has room for the server name "." and not for "a.b".
     @Test
-    void lengthsOverTheReplyLimitsAreNotBlamedOnAShortServerName() throws Exception {
-        write("nicknameMaxLength: 500\n");
+    void theNameIsBlamedWhenOnlyTheShortestOneFitsTheLimits() throws Exception {
+        write("nicknameMaxLength: 174\nchannelNameMaxLength: 50\n");
+        ConfigurationSource source = source();
+        assertThat(loader(Overrides.of(".", null)).load(source).configuration().serverName())
+                .isEqualTo(".");
+        ConfigurationLoader overridden = loader(Overrides.of("irc.example.org", null));
+
+        assertThatThrownBy(() -> overridden.load(source))
+                .isInstanceOf(ConfigurationException.class)
+                .hasMessageStartingWith("JIRCD_SERVER_NAME is too long for the reply limits: ");
+    }
+
+    @Test
+    void lengthsThatNoServerNameFitsAreNotBlamedOnIt() throws Exception {
+        write("nicknameMaxLength: 400\nchannelNameMaxLength: 400\n");
         ConfigurationLoader overridden = loader(Overrides.of("irc.example.org", null));
         ConfigurationSource source = source();
 
         assertThatThrownBy(() -> overridden.load(source))
                 .isInstanceOf(ConfigurationException.class)
-                .hasMessageContaining("nicknameMaxLength")
+                .hasMessageContaining("reply limit")
                 .hasMessageNotContaining("JIRCD_SERVER_NAME");
     }
 

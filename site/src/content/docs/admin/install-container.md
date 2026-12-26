@@ -39,7 +39,7 @@ docker run --rm -p 6668:6668 -e JIRCD_SERVER_NAME=irc.example.org -e JIRCD_LISTE
   ghcr.io/jircd/jircd-server:jvm
 ```
 
-Without `JIRCD_SERVER_NAME` or a `serverName`, the name is the container's host name with `.local` appended. An empty value counts as unset. Both variables override a mounted file, except that `JIRCD_LISTEN_PORT` is refused when the file defines `listeners`, as the sample below does. `-p` publishes a port and does not change what the server binds, so publish the port you set.
+Without `JIRCD_SERVER_NAME` or a `serverName`, the name is the container's host name, with `.local` appended if it has no dot. An empty value counts as unset. Both variables override a mounted file, except that `JIRCD_LISTEN_PORT` is refused when the file defines `listeners`, as the sample below does. `-p` publishes a port and does not change what the server binds, so publish the port you set.
 
 Create `/srv/jircd` and download the sample as a raw YAML file. Edit `serverName` to a hostname that identifies your server, then keep the configuration, certificates and keys outside the repository:
 
