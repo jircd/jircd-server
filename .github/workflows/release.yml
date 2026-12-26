@@ -56,6 +56,11 @@ jobs:
           case "${VERSION}" in
             *-*) flags+=(--prerelease) ;;
           esac
+          # Copies under names without the version, so that
+          # releases/latest/download/jircd-server.zip (and .tar) is a stable link (#219).
+          dist=jircd-server/build/distributions
+          cp "${dist}/jircd-server-${VERSION}.zip" "${dist}/jircd-server.zip"
+          cp "${dist}/jircd-server-${VERSION}.tar" "${dist}/jircd-server.tar"
           gh release create "${GITHUB_REF_NAME}" \
             jircd-server/build/distributions/*.zip \
             jircd-server/build/distributions/*.tar \
