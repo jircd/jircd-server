@@ -11,14 +11,17 @@ Images are published to the GitHub Container Registry as `ghcr.io/jircd/jircd-se
 
 | Tag | Points at |
 | --- | --- |
-| `jvm`, `latest` | the latest `main` build of the JVM variant that passed CI (both move together) |
+| `latest` | JVM image of the newest stable release |
+| `jvm` | the latest `main` build of the JVM variant that passed CI |
 | `jvm-sha-<7 hex>` | the JVM build of that `main` commit; never moves |
 | `X.Y.Z-jvm`, `X.Y.Z` | JVM image of release `vX.Y.Z`; never moves |
 | `native` | the latest `main` build of the native variant that passed CI |
 | `native-sha-<7 hex>` | the native build of that `main` commit; never moves |
 | `X.Y.Z-native` | native image of release `vX.Y.Z`; never moves |
 
-`latest` is always the JVM variant. `jvm`, `latest` and `native` can stay on an older build: a commit skips moving them when a newer commit is already on `main`, so if that newer commit then fails CI, the tags stay put until a later `main` build passes. A release's native image is published only if its own smoke test passes, independently of the JVM image.
+`latest` is always the JVM variant. It changes at each stable release, so pulling it again can upgrade your server; to stay on one version, use its `X.Y.Z` tag. Pre-releases and fixes for older versions don't move it.
+
+`jvm` and `native` can stay on an older build: a commit skips moving them when a newer commit is already on `main`, so if that newer commit then fails CI, the tags stay put until a later `main` build passes. A release's native image is published only if its own smoke test passes, independently of the JVM image.
 
 ## Start it
 

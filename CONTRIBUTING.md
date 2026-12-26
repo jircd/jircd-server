@@ -88,10 +88,16 @@ Maintainers cut a release by pushing a tag matching `vX.Y.Z` (e.g. `v0.2.0`)
 on a commit on `main`. [`.github/workflows/release.yml`](.github/workflows/release.yml)
 then builds a standalone distribution stamped with that version (overriding
 the `0.1.0-SNAPSHOT` in `gradle.properties` for the build) and publishes it
-as a GitHub Release with the `distZip`/`distTar` archives attached. It also
+as a GitHub Release with the `distZip`/`distTar` archives attached, plus copies
+under the fixed names `jircd-server.zip` and `jircd-server.tar`. It also
 builds and smoke-tests the JVM and native container images, and pushes them
 to GHCR as `X.Y.Z` and `X.Y.Z-jvm` (the same image) and `X.Y.Z-native`. Each
 image is pushed only if its own smoke test passes.
+
+A stable release (no hyphen) also points the `latest` image tag at the JVM image
+of the newest stable release. A fix for an older version, such as `v0.1.1`
+released after `v0.2.0`, is not marked as the latest release and leaves `latest`
+where it is.
 
 A pre-release uses a hyphenated version, such as `v0.2.0-beta.1`. Its GitHub
 Release is marked as a pre-release, so it is not shown as the latest release.
