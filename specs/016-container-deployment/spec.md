@@ -131,7 +131,7 @@ A maintainer merges a change and the project's CI builds both image variants and
 - **FR-017**: Both variants MUST be buildable locally with the documented commands, using only a container runtime, without a Java or GraalVM installation on the host.
 - **FR-018**: CI MUST build both variants and run their container smoke tests on changes to main, and MUST fail the build when either variant fails to build or fails its smoke test.
 - **FR-019**: The JVM variant MUST be published as a multi-architecture image for amd64 and arm64. The published (CI) native variant MUST be built for amd64 only, while it is experimental; users can still build an arm64 native image locally. Adding arm64 to the native variant later MUST NOT change the container contract.
-- **FR-020**: Image tags MUST identify the variant (JVM or native) and the source revision. Mutable convenience tags (such as "latest") MUST only point at builds of main that passed CI.
+- **FR-020**: Image tags MUST identify the variant (JVM or native) and the source revision. The mutable `jvm` and `native` tags MUST only point at builds of main that passed CI. The mutable `latest` tag MUST only point at the JVM image of the newest stable release; a pre-release or a fix for an older version MUST NOT move it.
 - **FR-021**: The images MUST carry standard metadata identifying the source repository, revision and licence.
 
 **Documentation**

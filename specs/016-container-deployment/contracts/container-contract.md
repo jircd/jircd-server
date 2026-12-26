@@ -10,10 +10,10 @@
 |---|---|---|
 | `jvm-sha-<7 hex>` / `native-sha-<7 hex>` | the build of that `main` commit | no |
 | `jvm` / `native` | the latest `main` build that passed CI. Immutable sha tags are pushed for every `main` commit by the publish job, outside any concurrency group. Moving the tag is done by a separate retag job, serialized per variant (retagged from the sha tag, so a skipped intermediate commit is harmless), and only if the commit is still the tip of `main` (a best-effort check, not atomic with the retag: a tag can briefly stay one commit behind until the next publish) | yes |
-| `latest` | same as `jvm` | yes |
+| `latest` | the JVM image (`X.Y.Z`) of the newest stable release, as GitHub reports it. Moved by the release workflow without a rebuild; pre-releases and fixes for older versions don't move it | yes |
 | `X.Y.Z-jvm` / `X.Y.Z-native` / `X.Y.Z` (= jvm) | release `vX.Y.Z` | no |
 
-The `jvm` tags are published for linux/amd64 and linux/arm64. The `native` tags are published for linux/amd64 only, and the variant is experimental.
+The `jvm` tags, `latest` and `X.Y.Z` are published for linux/amd64 and linux/arm64. The `native` tags are published for linux/amd64 only, and the variant is experimental.
 
 ## Runtime contract
 

@@ -55,6 +55,18 @@ jobs:
           flags=()
           case "${VERSION}" in
             *-*) flags+=(--prerelease) ;;
+            *)
+              # A fix for an older version (v0.1.1 after v0.2.0) must not become the latest
+              # release: the download links and the latest image tag (tag-latest) follow it.
+              released=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases" \
+                --jq '.[] | select((.draft or .prerelease) | not) | .tag_name')
+              highest=$(printf '%s\n' "${released}" "${GITHUB_REF_NAME}" | sort -V | tail -n 1)
+              if [ "${highest}" = "${GITHUB_REF_NAME}" ]; then
+                flags+=(--latest=true)
+              else
+                flags+=(--latest=false)
+              fi
+              ;;
           esac
           # Copies under names without the version, so that
           # releases/latest/download/jircd-server.zip (and .tar) is a stable link (#219).
@@ -158,6 +170,58 @@ jobs:
             --build-arg "IMAGE_VERSION=${VERSION}" \
             --build-arg "JIRCD_VERSION=${VERSION}" \
             -t "${IMAGE}:${VERSION}-jvm" -t "${IMAGE}:${VERSION}" .
+
+  # Points latest at the JVM image of the newest stable release, without a rebuild. A hyphen marks
+  # a pre-release, which never moves it. GitHub names the newest release, so that latest and the
+  # releases/latest/download links agree, and it is used even when it isn't this run's tag:
+  # concurrency cancels an older pending job, so whichever job runs last must get it right. Safe to
+  # re-run on its own.
+  tag-latest:
+    needs: publish-jvm
+    if: ${{ !contains(github.ref_name, '-') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write # push the image to GHCR
+    concurrency:
+      group: release-tag-latest
+      cancel-in-progress: false
+    steps:
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Point latest at the newest stable release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if ! newest=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name); then
+            echo "::error::Could not read the newest release; latest was not moved."
+            exit 1
+          fi
+          if [[ ! "${newest}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::The newest release '${newest}' is not a vX.Y.Z tag; latest was not moved."
+            exit 1
+          fi
+          image="${IMAGE}:${newest#v}"
+          if ! error=$(docker buildx imagetools inspect "${image}" 2>&1 >/dev/null); then
+            # Another release without its image yet: its own run moves latest.
+            if [ "${newest}" != "${GITHUB_REF_NAME}" ] && [[ "${error}" == *"${image}: not found"* ]]; then
+              echo "::notice::${image} is not published yet; leaving latest alone."
+              exit 0
+            fi
+            printf '%s\n' "${error}" >&2
+            echo "::error::Could not read ${image}; latest was not moved."
+            exit 1
+          fi
+          docker buildx imagetools create -t "${IMAGE}:latest" "${image}"
 
   smoke-native:
     runs-on: ubuntu-latest

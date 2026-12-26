@@ -147,8 +147,9 @@ jobs:
             --build-arg "IMAGE_VERSION=sha-${GITHUB_SHA::7}" \
             -t "${IMAGE}:jvm-sha-${GITHUB_SHA::7}" .
 
-  # Moves the mutable tags from the pushed SHA tag, without a rebuild. Serialised per variant;
-  # skipping an intermediate commit is harmless because the newest pending run moves the tag.
+  # Moves the mutable jvm tag from the pushed SHA tag, without a rebuild (latest follows stable
+  # releases: tag-latest in release.yml). Serialised per variant; skipping an intermediate commit is
+  # harmless because the newest pending run moves the tag.
   retag-jvm:
     name: retag-jvm
     needs: publish-jvm
@@ -172,21 +173,21 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
 
       # Serialisation alone does not stop a slow older run from retagging after a newer one, so
-      # move the tags only while this commit is still the tip of main. Best-effort, not atomic
-      # with the retag: a tag can stay one commit behind until the next publish moves it.
-      - name: Move jvm and latest to this commit
+      # move the tag only while this commit is still the tip of main. Best-effort, not atomic
+      # with the retag: the tag can stay one commit behind until the next publish moves it.
+      - name: Move jvm to this commit
         run: |
           set -o pipefail
           if ! tip=$(git ls-remote "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git" refs/heads/main | cut -f1) || [ -z "${tip}" ]; then
-            echo "::error::Could not read the tip of main; jvm and latest were not moved."
+            echo "::error::Could not read the tip of main; jvm was not moved."
             exit 1
           fi
           if [ "${tip}" != "${GITHUB_SHA}" ]; then
-            echo "::notice::${GITHUB_SHA::7} is no longer the tip of main (${tip:0:7}); leaving jvm and latest alone."
+            echo "::notice::${GITHUB_SHA::7} is no longer the tip of main (${tip:0:7}); leaving jvm alone."
             exit 0
           fi
           docker buildx imagetools create \
-            -t "${IMAGE}:jvm" -t "${IMAGE}:latest" \
+            -t "${IMAGE}:jvm" \
             "${IMAGE}:jvm-sha-${GITHUB_SHA::7}"
 
   native:
@@ -296,8 +297,8 @@ jobs:
             --build-arg "IMAGE_VERSION=sha-${GITHUB_SHA::7}" \
             -t "${IMAGE}:native-sha-${GITHUB_SHA::7}" .
 
-  # Moves the mutable native tag from the pushed SHA tag, without a rebuild. latest stays on the
-  # JVM variant (retag-jvm).
+  # Moves the mutable native tag from the pushed SHA tag, without a rebuild. latest is always the
+  # JVM variant of a release (release.yml).
   retag-native:
     name: retag-native
     needs: publish-native

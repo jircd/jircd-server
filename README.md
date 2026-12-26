@@ -31,9 +31,9 @@ See [the full table of commands and features](https://jircd.org/#irc-support).
 ## Quick start: container
 
 Images are published to GitHub Container Registry as `ghcr.io/jircd/jircd-server`. The `jvm` image
-supports `linux/amd64` and `linux/arm64`; `latest` points to the JVM image. Both follow the `main`
-branch; to stay on one version, use its number without the `v` as the tag (`X.Y.Z`), from the
-[releases page](https://github.com/jircd/jircd-server/releases).
+supports `linux/amd64` and `linux/arm64`. It follows the `main` branch, while `latest` is the JVM
+image of the newest stable release; to stay on one version, use its number without the `v` as the
+tag (`X.Y.Z`), from the [releases page](https://github.com/jircd/jircd-server/releases).
 
 To try it, no configuration file is needed:
 
