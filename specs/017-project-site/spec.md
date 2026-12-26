@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-18
 
-**Status**: Implemented, except the download additions of #219, which are pending: the fixed-name release archives (FR-017; no release has been published with them yet) and the site's Download page, button and archive quick start (User Story 1 scenario 5, FR-018 to FR-021, SC-010), which wait for the first stable release
+**Status**: Implemented, including the download additions of #219: the fixed-name release archives (FR-017) and the site's Download page, button and archive quick start (User Story 1 scenario 5, FR-018 to FR-021, SC-010). The download links work from the first stable release, `v0.1.0`.
 
 **Input**: User description: "Replace the 2010 legacy GitHub Pages site (one auto-generated page at jircd.org) with a modern project site that is the project's front page. The README becomes a short quick guide; the details move to documentation guides on the site. Javadoc for the extension API is published with it."
 
@@ -115,7 +115,7 @@ A person who lands on the repository's page wants a short README: what the proje
 - A pull request from a fork has no secrets: the site and link checks still run, since they need none.
 - A guide describes a setting or capability that the code no longer has: the claims check before each pull request catches it; the pull request does not merge with known inaccuracies.
 - The Javadoc build finds an error in a documented type: the build fails the pull request, as the rest of the project's build does.
-- No stable release exists yet: GitHub's "latest release" skips pre-releases, so the fixed download addresses return 404, and the Download page, button and archive quick start are not published.
+- Before the first stable release: GitHub's "latest release" skips pre-releases, so the fixed download addresses return 404, and the Download page, button and archive quick start are not published until then.
 - A visitor with scripts disabled: reading the guides and navigating keep working.
 - The custom address stops resolving to the site after the source switch: the cut-over steps keep the old page up until the new deployment is verified, and the cut-over is reversible.
 

@@ -5,6 +5,9 @@ template: splash
 hero:
   tagline: A modular IRCv3 chat server, written in Java, designed to be extended without touching its core.
   actions:
+    - text: Download
+      link: /download/
+      icon: down-arrow
     - text: Quick start
       link: '#quick-start'
       icon: right-arrow
@@ -70,16 +73,30 @@ services such as NickServ. See [commands](/user/commands/), [channel modes](/use
 
 Run the container image. Put a `jircd.yaml` in `/srv/jircd` first, starting from the
 [sample configuration](https://github.com/jircd/jircd-server/blob/main/deploy/container/jircd.yaml)
-(see [container installation](/admin/install-container/); the `jvm` tag follows the `main` branch,
-and each [release](https://github.com/jircd/jircd-server/releases) also has its own `X.Y.Z` tag):
+(see [container installation](/admin/install-container/); the `latest` tag is the newest stable
+release, an `X.Y.Z` tag stays on one [release](https://github.com/jircd/jircd-server/releases), and
+`jvm` follows the `main` branch):
 
 ```bash
-docker pull ghcr.io/jircd/jircd-server:jvm
+docker pull ghcr.io/jircd/jircd-server:latest
 docker run -d --read-only -p 6667:6667 -p 6697:6697 \
-  -v /srv/jircd:/etc/jircd:ro --name jircd ghcr.io/jircd/jircd-server:jvm
+  -v /srv/jircd:/etc/jircd:ro --name jircd ghcr.io/jircd/jircd-server:latest
 ```
 
-Or build a standalone distribution (JDK 25):
+Or run a release archive without a container. It needs Java 25 (check with `java -version`):
+
+```bash
+curl -fLO https://github.com/jircd/jircd-server/releases/latest/download/jircd-server.tar
+mkdir jircd
+tar -xf jircd-server.tar -C jircd --strip-components 1
+cd jircd
+bin/jircd-server
+```
+
+The [Download page](/download/) also has the zip, and the [standalone guide](/admin/install-standalone/)
+covers configuration, reload and stop.
+
+To build from source instead (JDK 25):
 
 ```bash
 git clone https://github.com/jircd/jircd-server.git

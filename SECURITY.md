@@ -2,12 +2,14 @@
 
 ## Supported Versions
 
-JIRCD is in pre-release. Supported versions will be listed here once stable
-releases begin. See the [project site](https://jircd.org/) for current project status.
+Only the newest stable release gets security fixes. A fix ships as a new release. Older releases and
+pre-releases get none, so upgrade to the
+[newest release](https://github.com/jircd/jircd-server/releases/latest).
 
 | Version | Supported |
 | ------- | --------- |
-| N/A (pre-release) | — |
+| Newest stable release | Yes |
+| Older releases and pre-releases | No |
 
 ## Reporting a Vulnerability
 
@@ -41,6 +43,6 @@ input), reports involving the following are especially relevant:
 - Authentication/authorization bypass (once authentication is
   implemented — see `spec.md`'s deferred Story 3)
 - Administrator-privilege escalation (the in-band `OPER`/`EXTENSION`
-  commands, once implemented)
+  commands)
 - Denial-of-service vectors beyond what the documented rate-limiting is
   designed to handle
