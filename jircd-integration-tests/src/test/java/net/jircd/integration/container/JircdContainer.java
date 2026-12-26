@@ -102,6 +102,24 @@ final class JircdContainer implements AutoCloseable {
     }
 
     /**
+     * Starts the image with nothing mounted at {@code /etc/jircd}, passing {@code command} as its
+     * arguments when there is any; waits for startup.
+     */
+    @SuppressWarnings("resource") // closed by JircdContainer.close()
+    static JircdContainer startWithoutMount(String... command) {
+        GenericContainer<?> container =
+                new GenericContainer<>(DockerImageName.parse(image()))
+                        .withExposedPorts(6667)
+                        .withCreateContainerCmdModifier(JircdContainer::readOnlyRoot)
+                        .waitingFor(
+                                Wait.forLogMessage(".*jircd started as.*\\n", 1)
+                                        .withStartupTimeout(STARTUP_TIMEOUT));
+        if (command.length > 0) container.withCommand(command);
+        container.start();
+        return new JircdContainer(container);
+    }
+
+    /**
      * Starts the image with {@code /etc/jircd} on a Docker volume holding {@code files} (name to
      * content, root-owned, mode 644) instead of a host bind mount, and binds each of {@code
      * writableBinds} read-write. Docker Desktop's host file sharing can serve a just-rewritten file
@@ -320,20 +338,22 @@ final class JircdContainer implements AutoCloseable {
 
     /**
      * Runs the image to completion with {@code configDir} (or nothing, when {@code null}) mounted
-     * at {@code /etc/jircd} and a read-only root, and returns its exit status and output.
+     * at {@code /etc/jircd} and a read-only root, passing {@code command} as its arguments when
+     * there is any, and returns its exit status and output.
      */
-    static Exited runToExit(Path configDir, Duration timeout) throws InterruptedException {
+    static Exited runToExit(Path configDir, Duration timeout, String... command)
+            throws InterruptedException {
         HostConfig hostConfig = HostConfig.newHostConfig().withReadonlyRootfs(true);
         if (configDir != null) {
             hostConfig.withBinds(
                     new Bind(configDir.toString(), new Volume("/etc/jircd"), AccessMode.ro));
         }
-        String id =
-                client().createContainerCmd(image())
-                        .withHostConfig(hostConfig)
-                        .withLabels(DockerClientFactory.DEFAULT_LABELS)
-                        .exec()
-                        .getId();
+        String id;
+        try (CreateContainerCmd create = client().createContainerCmd(image())) {
+            create.withHostConfig(hostConfig).withLabels(DockerClientFactory.DEFAULT_LABELS);
+            if (command.length > 0) create.withCmd(command);
+            id = create.exec().getId();
+        }
         return runCreated(id, timeout);
     }
 

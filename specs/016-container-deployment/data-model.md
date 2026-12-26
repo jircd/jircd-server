@@ -67,7 +67,7 @@ Delivery of the `ERROR` is guaranteed only to clients that can still receive it 
 | Architectures | linux/amd64, linux/arm64 | linux/amd64 |
 | Runtime base | distroless Java 25, nonroot | distroless base (glibc), nonroot |
 | Entrypoint | `java … net.jircd.server.JircdServerApplication` | `/opt/jircd/jircd` |
-| Default argument | `/etc/jircd/jircd.yaml` | `/etc/jircd/jircd.yaml` |
+| Default configuration path (no argument) | `/etc/jircd/jircd.yaml` (spec 019) | `/etc/jircd/jircd.yaml` (spec 019) |
 | Tags | `jvm`, `jvm-sha-<7>`, `latest`, `X.Y.Z-jvm`, `X.Y.Z` | `native`, `native-sha-<7>`, `X.Y.Z-native` |
 | Support status | supported | experimental (FR-016) |
 

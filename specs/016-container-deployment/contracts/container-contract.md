@@ -21,12 +21,14 @@ The `jvm` tags are published for linux/amd64 and linux/arm64. The `native` tags 
 |---|---|
 | Process | The server is PID 1. There is no init or shell wrapper |
 | User | uid 65532, gid 65532 (`nonroot`) |
-| Default argument (configuration path) | `/etc/jircd/jircd.yaml`; any other path can be passed as the container command |
+| Configuration path | `/etc/jircd/jircd.yaml` when no path is given (spec 019); the image has no default command; any other path can be passed as the command |
 | Ports declared | `6667/tcp` (plaintext), `6697/tcp` (TLS). These are only declarations: the configured listeners decide what is bound |
 | Writable paths needed by default | none. The image runs with `--read-only` |
 | Logs | `logging.console` and `logging.file` are independent ([logging-config.md](logging-config.md)): by default standard output only; with `logging.file` set and console not turned off, both; only `console: false` removes standard output |
 | Recommended mounts | `/etc/jircd/` read-only (configuration, TLS certificate and key, MOTD). Mounted files must be readable by uid 65532 (key: mode 0640, group 65532) and their parent directories traversable by it. A writable volume only if `logging.file` is used, for example `/var/log/jircd`, writable by uid 65532 |
 | Working directory | `/opt/jircd`; relative paths in the configuration resolve here (read-only) |
+
+Not detected: no mount, a mistyped mount target, or a manifest that lost its volume starts an open plaintext server with a warning.
 
 ## Signals
 
@@ -42,13 +44,15 @@ Only connections the server has accepted are told why. A connection that has com
 | Status | Cause |
 |---|---|
 | 0 | Normal shutdown on TERM or INT |
-| 1 | Startup refused: configuration missing, unreadable or invalid, a listener could not bind, or a TLS certificate could not be loaded. The single log line before exit starts with `Refusing to start:` and names the path or setting |
+| 1 | Startup refused: a given configuration missing; configuration unreadable, a directory or invalid; `/etc/jircd` mounted without `jircd.yaml`; a listener could not bind, or a TLS certificate could not be loaded. The single log line before exit starts with `Refusing to start:` and names the path or setting |
 
 ## Startup error messages (stable wording)
 
 - `Refusing to start: Configuration file not found: <path>`
 - `Refusing to start: Configuration file not readable by this user: <path>`
 - `Refusing to start: <setting>: <reason>`: the existing validation messages, unchanged
+
+With nothing mounted at `/etc/jircd`, startup is not refused: see spec 019's [startup contract](../../019-start-without-config/contracts/startup-contract.md).
 
 ## Image metadata (OCI labels)
 

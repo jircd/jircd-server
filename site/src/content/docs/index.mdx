@@ -86,9 +86,12 @@ git clone https://github.com/jircd/jircd-server.git
 cd jircd-server
 ./gradlew :jircd-server:installDist
 cd jircd-server/build/install/jircd-server
-touch jircd.yaml
 bin/jircd-server
 ```
+
+Without a configuration file (no `jircd.yaml` in the working directory, or nothing mounted at
+`/etc/jircd`) the server starts with built-in defaults: an open, unencrypted listener on port 6667,
+and a warning in the log.
 
 Then connect with any IRC client to port 6667 (plaintext). See [Connect to jircd](/user/connecting/)
 for client setup, or [TLS connections](/user/tls/) when the server has a TLS listener.

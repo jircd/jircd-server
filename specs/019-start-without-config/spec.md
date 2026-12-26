@@ -66,7 +66,7 @@ An operator sets the server name, the listening port or the configuration path w
 ### Edge Cases
 
 - A variable set to the empty string counts as not set (Compose substitutes empty strings for undefined variables).
-- The default path is a symbolic link to nothing: it exists, so the server refuses.
+- The default path, or the image's configuration folder, is a symbolic link to nothing: it exists, so the server refuses.
 - The server cannot tell whether the default path exists (a parent is not searchable): it refuses.
 - `JIRCD_LISTEN_PORT` names a port that is in use or that the server may not bind: the existing bind failure.
 - A file is invalid in a setting that a variable overrides: the file is still refused.

@@ -22,10 +22,11 @@ An operator pulls the official jircd image, mounts a configuration file (and, wh
 
 1. **Given** a valid configuration mounted at the documented location, **When** the operator starts the image with the IRC ports published, **Then** clients can connect, register and chat over plaintext and TLS.
 2. **Given** a configuration that refers to TLS certificate and key files mounted read-only, **When** the server starts, **Then** it serves TLS with that certificate.
-3. **Given** no configuration is mounted, or the mounted one is invalid, **When** the container starts, **Then** it exits with a non-zero status and a log line that names the problem and the expected configuration location.
+3. **Given** a mounted configuration that is unreadable, a directory or invalid, a folder mounted at `/etc/jircd` without `jircd.yaml`, or a path passed as the command that is missing, unreadable, a directory or invalid, **When** the container starts, **Then** it exits with a non-zero status and a log line that names the problem and the path.
 4. **Given** the container runs with a configuration that sets no log file, **When** the operator inspects its logs through the container runtime, **Then** every server log line (startup, connections, security events) appears there and nothing is written inside the container's filesystem.
 5. **Given** the configuration names a log file on a mounted writable volume, **When** the server runs, **Then** log lines go to that file, and to the console as well unless console logging is turned off.
 6. **Given** the image, **When** it starts, **Then** the server process runs as an unprivileged user, and its configuration and certificate files only need to be readable.
+7. **Given** nothing mounted at `/etc/jircd`, **When** the container starts, **Then** it serves with built-in defaults and logs a warning (spec 019).
 
 ---
 
@@ -101,7 +102,7 @@ A maintainer merges a change and the project's CI builds both image variants and
 **Container contract (both variants)**
 
 - **FR-001**: The project MUST provide a container image of the jircd server that runs without a Java installation on the host.
-- **FR-002**: The image MUST read its configuration from one documented, fixed path inside the container, overridable by passing a different path as the container's argument.
+- **FR-002**: The image MUST read its configuration from one documented, fixed path inside the container when no other path is given; a path passed as the container's argument overrides it (spec 019).
 - **FR-003**: The image MUST declare the default plaintext (6667) and TLS (6697) ports.
 - **FR-004**: The server process inside the image MUST run as a dedicated non-root user with a fixed numeric id, so operators can grant file access predictably.
 - **FR-005**: The image MUST work with a read-only root filesystem and read-only configuration and certificate mounts. Any path the server writes to by default MUST be absent, or MUST be a documented volume.
@@ -114,7 +115,7 @@ A maintainer merges a change and the project's CI builds both image variants and
 - **FR-007**: The server MUST be the container's main process, so that signals sent by the container runtime reach it directly.
 - **FR-008**: The hang-up signal MUST trigger the same configuration reload as on a host install, with the same validation and the same handling of a rejected configuration.
 - **FR-009**: On a termination or interrupt signal, the server MUST stop accepting new connections, send each connected client an `ERROR` line stating that the server is shutting down, close the connections, and exit with status 0. All of this MUST finish within 10 seconds (the application's own drain budget is 8 seconds, inside Docker's default 10-second stop window), or the server exits anyway. The `ERROR` is guaranteed only to clients that can still receive it before the deadline: a client that stops reading, or whose connection has not yet created its session, is force-closed at the deadline without the `ERROR` and is counted in a WARN. A session already disconnecting for another reason (QUIT, EOF, KILL, timeout) keeps that disconnect's outcome.
-- **FR-010**: When the configuration is missing, unreadable or invalid at startup, the process MUST exit with a non-zero status after logging a message that names the problem and the path it tried.
+- **FR-010**: When a given configuration path is missing, unreadable, a directory or invalid, when the default file exists but is unreadable, a directory or invalid, or when the image's configuration folder is mounted without the file, the process MUST exit with a non-zero status after logging a message that names the problem and the path it tried (spec 019).
 - **FR-011**: The JVM variant MUST size its memory from the container's memory limit, not the host's memory.
 
 **Native variant**

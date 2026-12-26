@@ -17,7 +17,9 @@ package net.jircd.integration.container;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.PosixFilePermissions;
 import java.time.Duration;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -35,14 +37,19 @@ class ContainerFailureTest {
     @TempDir Path dir;
 
     @Test
-    void noConfigurationMounted() throws Exception {
-        JircdContainer.Exited exited = JircdContainer.runToExit(null, TIMEOUT);
-        assertThat(exited.exitCode()).isEqualTo(1);
-        assertThat(exited.logs())
-                .contains(
-                        "Refusing to start: Configuration file not found: "
-                                + ContainerFixture.CONFIG_PATH)
-                .doesNotContain("(configuration file:");
+    void aMountedFolderWithoutAConfigurationFile() throws Exception {
+        Path etc = Files.createDirectory(dir.resolve("etc"));
+        // Readable by the image's user, so the refusal is about the missing file.
+        Files.setPosixFilePermissions(etc, PosixFilePermissions.fromString("rwxr-xr-x"));
+        JircdContainer.Exited exited = JircdContainer.runToExit(etc, TIMEOUT);
+        assertNotFound(exited);
+    }
+
+    @Test
+    void aGivenPathThatDoesNotExist() throws Exception {
+        JircdContainer.Exited exited =
+                JircdContainer.runToExit(null, TIMEOUT, ContainerFixture.CONFIG_PATH);
+        assertNotFound(exited);
     }
 
     @Test
@@ -95,5 +102,14 @@ class ContainerFailureTest {
                                 + " server would produce no log output (configuration file: "
                                 + ContainerFixture.CONFIG_PATH
                                 + ")");
+    }
+
+    private static void assertNotFound(JircdContainer.Exited exited) {
+        assertThat(exited.exitCode()).isEqualTo(1);
+        assertThat(exited.logs())
+                .contains(
+                        "Refusing to start: Configuration file not found: "
+                                + ContainerFixture.CONFIG_PATH)
+                .doesNotContain("(configuration file:");
     }
 }

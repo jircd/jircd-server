@@ -5,7 +5,7 @@ Tests marked *(container)* run with `containerTest` against a built image. All o
 | Requirement | Evidence |
 |---|---|
 | FR-001 image runs without host Java | `ContainerContractTest` *(container)*; quickstart §1–2 |
-| FR-002 fixed config path, overridable | `ContainerFailureTest.noConfigurationMounted` (names `/etc/jircd/jircd.yaml`) *(container)*; Dockerfile `CMD` |
+| FR-002 fixed config path, overridable | `ContainerDefaultStartTest.nothingMountedStartsWithDefaults` and `.aPathPassedAsTheCommandIsUsed`, `ContainerFailureTest.aMountedFolderWithoutAConfigurationFile` (names `/etc/jircd/jircd.yaml`) *(container)*; Dockerfile `JIRCD_IMAGE_CONFIG` |
 | FR-003 ports 6667/6697 | `ContainerContractTest.plaintextAndTlsClientsChat` *(container)* |
 | FR-004 non-root fixed uid | `ContainerContractTest.runsAsUid65532` *(container)* |
 | FR-005 read-only root, read-only mounts | every container test runs with `--read-only`; `ContainerContractTest` and `ContainerFailureTest` mount `/etc/jircd` read-only (the signal tests use a volume so the config can change deterministically on Docker Desktop) |

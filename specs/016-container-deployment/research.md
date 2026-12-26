@@ -70,6 +70,7 @@ Details:
 - `-XX:-UsePerfData` stops the JVM writing `/tmp/hsperfdata_*`, so a read-only root filesystem works (FR-005).
 - `MaxRAMPercentage=75` sizes the heap from the container's memory limit (FR-011). The default of 25% is too small for a dedicated server process.
 - `CMD ["/etc/jircd/jircd.yaml"]` is the configuration path. Passing a different argument overrides it (FR-002).
+  - Superseded 2026-12-25 by spec 019: the image has no `CMD`; `JIRCD_IMAGE_CONFIG` names the default path (019 research.md R1).
 - The JVM image is multi-arch without emulation: only `build` runs any commands, and it runs on the build platform because jars are platform-independent. The per-architecture `jvm` stage only copies files onto the matching distroless base.
 - The native executable links against glibc dynamically, so `base-debian13` (glibc, CA certificates, tzdata) is the smallest base that works. `static-debian13` would need a musl static build.
 

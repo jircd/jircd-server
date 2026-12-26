@@ -46,8 +46,8 @@ Kubernetes, from its documentation (not run): a missing ConfigMap or key that is
 
 ## R2. Telling "absent" from "unusable"
 
-- **Decision**: absent means `Files.notExists(path, NOFOLLOW_LINKS)`. The image folder is absent when `Files.notExists(path.getParent())`. Both return `false` when the answer is unknown, which leads to the normal read and its refusal.
-- **Rationale**: a dangling link (a broken Kubernetes projection) is something the operator put there. Catching `NoSuchFileException` alone would treat it as absent.
+- **Decision**: absent means `Files.notExists(path, NOFOLLOW_LINKS)`. The image folder is absent when `Files.notExists(path.getParent(), NOFOLLOW_LINKS)`. Both return `false` when the answer is unknown, which leads to the normal read and its refusal.
+- **Rationale**: a dangling link (a broken Kubernetes projection) is something the operator put there, at the file or at the image folder. Catching `NoSuchFileException` alone would treat it as absent.
 
 ## R3. Where the overrides apply
 

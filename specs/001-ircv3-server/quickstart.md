@@ -21,14 +21,12 @@ end-to-end — it does not contain implementation code.
 ./gradlew build                    # compiles all subprojects (jircd-protocol, jircd-core,
                                     # jircd-capabilities:*, jircd-server-extensions:*, jircd-server),
                                     # runs unit tests + static analysis
-touch jircd-server/jircd.yaml      # a Server Configuration file MUST exist at this path (the
-                                    # default `./gradlew :jircd-server:run` working directory) —
-                                    # an empty file is valid and loads every default (FR-012)
-./gradlew :jircd-server:run        # starts the server using that config
+./gradlew :jircd-server:run        # reads jircd-server/jircd.yaml if present, else built-in
+                                    # defaults (spec 019)
 ```
 
 Default listeners: `6667` (plaintext) and `6697` (TLS). To exercise
-Story 6 (in-band administration), replace the empty file above with the
+Story 6 (in-band administration), create `jircd-server/jircd.yaml` with the
 full example schema in `contracts/server-configuration.md`, enabling
 `admin` and setting `administratorCredentials` to a real password hash.
 

@@ -37,6 +37,7 @@ import net.jircd.core.capability.CapabilityNegotiator;
 import net.jircd.core.config.ConfigurationException;
 import net.jircd.core.config.ConfigurationLoader;
 import net.jircd.core.config.ConfigurationReloader;
+import net.jircd.core.config.ConfigurationSource;
 import net.jircd.core.config.ServerConfiguration;
 import net.jircd.core.extension.ExtensionRegistry;
 import net.jircd.core.session.ChannelRegistry;
@@ -125,6 +126,8 @@ public final class JircdServerApplication {
      */
     private final ReentrantLock lifecycle = new ReentrantLock();
 
+    private volatile int defaultListenerPort = 6667;
+
     public JircdServerApplication(Path configPath) throws ConfigurationException, IOException {
         this(configPath, socket -> {});
     }
@@ -136,6 +139,15 @@ public final class JircdServerApplication {
     public JircdServerApplication(Path configPath, Consumer<Socket> acceptedSocketCustomizer)
             throws ConfigurationException, IOException {
         this(configPath, acceptedSocketCustomizer, ConnectionHandler.DEFAULT_REJECTION_DEADLINE);
+    }
+
+    /** As {@link #JircdServerApplication(Path)}, with a source that may allow an absent file. */
+    JircdServerApplication(ConfigurationSource source) throws ConfigurationException, IOException {
+        this(
+                source,
+                socket -> {},
+                ConnectionHandler.DEFAULT_REJECTION_DEADLINE,
+                JircdServerApplication::applyLogging);
     }
 
     /** Test-only deadline override, kept separate from the administrator configuration. */
@@ -152,6 +164,19 @@ public final class JircdServerApplication {
     /** Test seam: where the {@code logging} section goes, to observe or delay its application. */
     JircdServerApplication(
             Path configPath,
+            Consumer<Socket> acceptedSocketCustomizer,
+            Duration rejectionDeadline,
+            Consumer<ServerConfiguration.Logging> loggingSink)
+            throws ConfigurationException, IOException {
+        this(
+                new ConfigurationSource(configPath, ConfigurationSource.WhenAbsent.REFUSE),
+                acceptedSocketCustomizer,
+                rejectionDeadline,
+                loggingSink);
+    }
+
+    private JircdServerApplication(
+            ConfigurationSource source,
             Consumer<Socket> acceptedSocketCustomizer,
             Duration rejectionDeadline,
             Consumer<ServerConfiguration.Logging> loggingSink)
@@ -175,7 +200,8 @@ public final class JircdServerApplication {
                         knownServerExtensionIds,
                         extensionRegistry::discoveredReplyBudgetCatalog);
 
-        this.configuration = loader.load(configPath);
+        ConfigurationLoader.Loaded loaded = loader.load(source);
+        this.configuration = loaded.configuration();
         loggingSink.accept(configuration.logging());
 
         this.serverVersion = resolveServerVersion();
@@ -186,9 +212,10 @@ public final class JircdServerApplication {
                 configuration.topicMaxLength(),
                 configuration.maxModesPerCommand());
 
-        this.reloader =
-                new ConfigurationReloader(configPath, loader, extensionRegistry, configuration);
+        this.reloader = new ConfigurationReloader(source, loader, extensionRegistry, loaded);
         reloader.addReloadListener(applied -> applyCurrentLogging());
+        // After the logging listener, so the warning reaches the destinations just configured.
+        reloader.addReloadListener(applied -> warnIfNoFile());
         this.whowasHistory = new WhowasHistory(() -> reloader.current().whowasHistorySize());
         this.disconnectCleanup =
                 new DisconnectCleanup(
@@ -464,7 +491,7 @@ public final class JircdServerApplication {
         // refuses to start, so defaulting to one here would break the simplest possible quickstart.
         List<ServerConfiguration.Listener> listeners =
                 configuration.listeners().isEmpty()
-                        ? List.of(new ServerConfiguration.Listener(6667, false))
+                        ? List.of(new ServerConfiguration.Listener(defaultListenerPort, false))
                         : configuration.listeners();
         int previousListenerCount = ownedListeners.size();
         // These aliases remain owned by ownedListeners; rollback must not close them.
@@ -486,6 +513,22 @@ public final class JircdServerApplication {
             closeListenersOpenedByThisStart(previousListenerCount);
             plaintextListener = previousPlaintextListener;
             tlsListener = previousTlsListener;
+        } else {
+            warnIfNoFile();
+        }
+    }
+
+    /**
+     * Says that the server runs on built-in defaults (spec 019 FR-006). Silent once a file has been
+     * loaded, and before {@link #start()} has opened the listener.
+     */
+    private void warnIfNoFile() {
+        if (!reloader.fileLoaded() && plaintextListener != null) {
+            LOG.warn(
+                    "No configuration file at {}; using built-in defaults. Plaintext (unencrypted)"
+                            + " listener open on port {}.",
+                    reloader.configPath(),
+                    plaintextListener.boundPort());
         }
     }
 
@@ -510,6 +553,11 @@ public final class JircdServerApplication {
     /** Test seam: runs at each {@link StartPhase}, on the thread running {@link #start()}. */
     void onStartPhaseForTesting(Consumer<StartPhase> hook) {
         startPhaseHook.set(hook);
+    }
+
+    /** Test seam: the port of the listener opened when none is configured, instead of 6667. */
+    void useDefaultListenerPortForTesting(int port) {
+        defaultListenerPort = port;
     }
 
     /** Test seam: how many listeners this application currently owns (open). */
@@ -869,12 +917,13 @@ public final class JircdServerApplication {
     }
 
     public static void main(String[] args) throws InterruptedException {
-        Path configPath = Path.of(args.length > 0 ? args[0] : "jircd.yaml");
+        ConfigurationSource source = LaunchSettings.resolve(args, System.getenv()).source();
+        Path configPath = source.path();
         // Before anything else, so TERM/INT during startup also exits cleanly (spec 016 FR-009).
         ShutdownSignalHandler shutdownSignals = ShutdownSignalHandler.install();
         JircdServerApplication application;
         try {
-            application = new JircdServerApplication(configPath);
+            application = new JircdServerApplication(source);
             shutdownSignals.attach(application);
             application.start();
         } catch (ConfigurationException e) {

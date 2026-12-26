@@ -5,7 +5,7 @@ sidebar:
   order: 3
 ---
 
-The server reads one YAML file at startup: the first command-line argument, or `jircd.yaml` in the working directory (`/etc/jircd/jircd.yaml` in the container image). An empty file is valid and every key has a default. An invalid value stops the server (`Refusing to start:` and the key name, exit status 1) or, on a reload, is rejected and the running configuration stays.
+The server reads one YAML file at startup: the first command-line argument, or `jircd.yaml` in the working directory (`/etc/jircd/jircd.yaml` in the container image). If no path was given and that default file does not exist, the server starts with built-in defaults (an open plaintext listener on port 6667) and logs a warning; the image refuses instead when `/etc/jircd` exists without the file. A path given as an argument must exist. An empty file is valid and every key has a default. An invalid value stops the server (`Refusing to start:` and the key name, exit status 1) or, on a reload, is rejected and the running configuration stays.
 
 Top-level keys the loader does not know are ignored, except inside `logging`, where an unknown key is an error. The annotated schema is in [`contracts/server-configuration.md`](https://github.com/jircd/jircd-server/blob/main/specs/001-ircv3-server/contracts/server-configuration.md); a sample for containers is [`deploy/container/jircd.yaml`](https://github.com/jircd/jircd-server/blob/main/deploy/container/jircd.yaml).
 
