@@ -28,8 +28,10 @@ import { Card, CardGrid } from '@astrojs/starlight/components';
     else is an extension.
   </Card>
   <Card title="Runtime-toggleable extensions" icon="setting">
-    Capabilities, hostname cloaking, formatting stripping and in-band administration load as
-    separate modules that an administrator enables or disables without a restart. See the [Administrator Guide](/admin/configuration/).
+    Optional capability providers, hostname cloaking, formatting stripping and in-band administration
+    are off by default; an administrator enables them in the configuration file. They can also be
+    switched on or off without a restart. Core `cap-notify` remains available. See the
+    [Administrator Guide](/admin/configuration/).
   </Card>
   <Card title="IRCv3 capabilities" icon="approve-check">
     `message-tags`, `server-time`, `echo-message`, `away-notify`, `batch`, `multi-prefix` and

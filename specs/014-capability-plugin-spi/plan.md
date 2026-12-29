@@ -2,7 +2,7 @@
 
 **Branch**: `014-capability-plugin-spi` | **Date**: 2026-10-22 | **Spec**: [spec.md](spec.md)
 
-**Input**: Issues #98/#97, the original feature description and the user's three design-review decisions. Design only until user review; no implementation or commits in this workflow.
+**Input**: Issues #98/#97, the original feature description and the user's three design-review decisions. Implementation is complete; this plan records the design and delivery history.
 
 ## Summary
 

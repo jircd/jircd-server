@@ -4,7 +4,7 @@
 
 **Created**: 2026-08-15
 
-**Status**: Implemented, except User Story 3 (authentication), which is deferred
+**Status**: Implemented, with User Story 3 (authentication), federation (FR-021), enhanced capabilities beyond the initial set (FR-025), and G-line-style connection blocking (FR-066) deferred or out of scope for the initial release
 
 **Input**: User description: "Build a modular IRCv3 server in Java with the latest capabilities"
 
