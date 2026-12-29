@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -eo pipefail
+
+check="$(dirname "$0")/../.github/scripts/check-session-links.sh"
+
+# Drop everything from the scissors line down (the diff of `git commit -v`). Comment lines stay:
+# git keeps them with `git commit -m`, and CI would then reject the commit.
+if ! sed '/^[^ ][^ ]* -\{24\} >8 -\{24\}/,$d' "$1" | "$check"; then
+  echo
+  echo "Commit rejected. Edit the message (it is kept in $1) and commit again."
+  exit 1
+fi
