@@ -65,15 +65,16 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          # Bytes, as AGENTS.md measures it: never less than the number of characters.
+          # Bytes (wc -c, as AGENTS.md measures it): never less than Sourcery's character count,
+          # so comparing them with its character limit errs on the safe side.
           size=$(git diff "$BASE_SHA...$HEAD_SHA" | wc -c)
           size=$((size))
-          echo "Diff size: $size characters"
+          echo "Diff size: $size bytes"
           if ((size > 150000)); then
-            echo "::error::The diff has $size characters; Sourcery skips a PR over 150000. Split it," \
+            echo "::error::The diff has $size bytes; Sourcery skips a PR over 150000 characters. Split it," \
               "or, if the size is generated files, the maintainer may merge it anyway."
             exit 1
           elif ((size > 120000)); then
-            echo "::warning::The diff has $size characters; aim for 120000 to leave room for" \
-              "review fixes (Sourcery skips a PR over 150000)."
+            echo "::warning::The diff has $size bytes; aim for 120000 to leave room for" \
+              "review fixes (Sourcery skips a PR over 150000 characters)."
           fi
