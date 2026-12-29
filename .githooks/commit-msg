@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+set -eo pipefail
+
+check="$(dirname "$0")/../.github/scripts/check-session-links.sh"
+
+# Drop everything from the scissors line down (the diff of `git commit -v`), then comments.
+if ! sed '/^[^ ][^ ]* -\{24\} >8 -\{24\}/,$d' "$1" | git stripspace --strip-comments | "$check"; then
+  echo
+  echo "Commit rejected. Edit the message (it is kept in $1) and commit again."
+  exit 1
+fi

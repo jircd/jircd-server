@@ -72,9 +72,10 @@ Java is formatted with google-java-format in AOSP style: 4-space
 indentation, 8 for continuation lines, 100 columns. Don't format by hand;
 run `./gradlew spotlessApply`.
 
-After cloning, run these once. The first enables the repo's pre-commit
-hook, which runs `spotlessCheck` before each commit. The second makes
-`git blame` skip the commits listed in `.git-blame-ignore-revs`, which
+After cloning, run these once. The first enables the repo's hooks:
+pre-commit runs `spotlessCheck` before each commit, and commit-msg rejects
+Claude session links in commit messages (CI checks PR descriptions too). The
+second makes `git blame` skip the commits listed in `.git-blame-ignore-revs`, which
 only reformat code. GitHub's blame view already skips them.
 
 ```sh

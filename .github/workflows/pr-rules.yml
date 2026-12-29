@@ -1,0 +1,79 @@
+name: PR rules
+
+# Repository rules that review alone keeps missing.
+
+on:
+  # Every base branch: stacked PRs target the branch below them.
+  # "edited" covers a changed description or base branch.
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-rules-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  session-links:
+    name: Session links
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Check PR description and commit messages
+        shell: bash
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          check=.github/scripts/check-session-links.sh
+          failed=0
+          if ! printf '%s\n' "$PR_BODY" | "$check"; then
+            echo "::error::The PR description has a session link."
+            failed=1
+          fi
+          commits=$(git rev-list "$BASE_SHA..$HEAD_SHA")
+          for commit in $commits; do
+            if ! git log -1 --format=%B "$commit" | "$check"; then
+              echo "::error::The message of commit $commit has a session link."
+              failed=1
+            fi
+          done
+          exit "$failed"
+
+  diff-size:
+    name: Diff size
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Measure the diff against Sourcery's review limit
+        if: github.event.pull_request.user.login != 'dependabot[bot]'
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          # Bytes, as AGENTS.md measures it: never less than the number of characters.
+          size=$(git diff "$BASE_SHA...$HEAD_SHA" | wc -c)
+          size=$((size))
+          echo "Diff size: $size characters"
+          if ((size > 150000)); then
+            echo "::error::The diff has $size characters; Sourcery skips a PR over 150000. Split it," \
+              "or, if the size is generated files, the maintainer may merge it anyway."
+            exit 1
+          elif ((size > 120000)); then
+            echo "::warning::The diff has $size characters; aim for 120000 to leave room for" \
+              "review fixes (Sourcery skips a PR over 150000)."
+          fi

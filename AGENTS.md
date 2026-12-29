@@ -10,7 +10,7 @@ IRCv3 server in Java 25 (Gradle toolchain, multi-module). The project rules live
 
 - Scoped test run first: `./gradlew :<module>:test --tests '<Class or pattern>'`
 - Before you call work done, run `./gradlew build`. It runs the tests plus Spotless, SpotBugs and PMD, the same as CI (`build.yml`).
-- Formatting: `./gradlew spotlessApply`. The pre-commit hook runs `spotlessCheck`; enable it with `git config core.hooksPath .githooks`.
+- Formatting: `./gradlew spotlessApply`. Enable the repo's hooks with `git config core.hooksPath .githooks`: pre-commit runs `spotlessCheck`, commit-msg rejects session links.
 - Load tests (tag `load`) are excluded from `test`. Run them only with `./gradlew loadTest` when performance budgets are affected.
 - Coverage floor: `build` also runs `testCodeCoverageVerification` (aggregate over every module with `src/main/java`), which fails below 85% line / 75% branch. Report: `./gradlew testCodeCoverageReport`. Weekly CI (`load-test.yml`) runs `loadTest`.
 - Dependency verification: `gradle/verification-metadata.xml` disables key servers (`<key-servers enabled="false"/>`) and `gradle/verification-keyring.keys` holds the trusted signing keys. Key-server lookups failed intermittently, which broke CI's image build at random (#139, #143); with lookups off, a key missing from the keyring fails every `./gradlew build`, locally and in CI.
@@ -39,8 +39,11 @@ IRCv3 server in Java 25 (Gradle toolchain, multi-module). The project rules live
 - Write tests first (constitution, Testing Standards). Commit messages and PRs explain why, and reference the issue (`fixes #N`).
 - Name classes and tests after what they do or check, not after a user story. When a change touches a class or test with a story name (`Story5KickTest`), rename it in the same change, and leave the story-named ones it doesn't touch.
   - Update the references to the old name, including those in `specs/`. Leave records of past runs (`validation/`, `baseline.md`) as they are.
-- Do not add session links (`Claude-Session:` trailers or claude.ai session URLs) to commits. `Co-Authored-By` attribution is fine; it names the model that wrote the change.
-- Only the coordinating agent commits, and only after the maintainer has reviewed the diff and approved it. Delegated agents never commit, rebase, stash or push.
+- Do not add session links (`Claude-Session:` trailers or claude.ai session URLs) to commits. `Co-Authored-By` attribution is fine; it names the model that wrote the change. PR descriptions are covered too. The commit-msg hook and `pr-rules.yml` enforce this.
+- Only the coordinating agent commits. The first commit of a change waits until the maintainer has reviewed the diff and approved it. Delegated agents never commit, rebase, stash or push.
+  - Review-round fixes on an open PR may be committed, pushed and their threads answered without asking, when the coordinator has read the diff, `./gradlew build` passes, and the change only addresses findings from that round.
+  - Still ask when a fix changes behaviour the maintainer decided, a public API, a dependency or the scope; when declining a High or Critical finding; before a fifth round; and before anything that rewrites already reviewed commits, other than a plain rebase on `main`.
+- Before coding a change that touches authentication, concurrency, resource limits or untrusted input, write a short threat and resource note (in the plan for a spec, otherwise in the handoff or issue): who can trigger it; worst-case CPU, memory and threads; what happens on reload, revocation, disconnect and failure midway; and which test covers each. The other vendor's agent reviews it before the code is written. #186 took six rounds because these surfaced only in review.
 - Issues:
   - Titles start with `[Bug] ` or `[Feature] `, with the matching `bug` or `feature` label. The feature template says `enhancement`, but the repo uses `feature`.
   - A GitHub Action assigns issues automatically; don't assign them.
@@ -111,6 +114,8 @@ PRs get reviewed by SonarCloud (quality gate plus non-gating issues, all of whic
   - decline a finding that a later PR in the stack already fixes, pointing to that PR, but only if the lower PR is safe on `main` without the fix (the later PR may be delayed). Otherwise fix it in the lower PR;
   - ask the maintainer before a fifth round.
 - **After a PR or stack merges:**
+  - a background `.github/scripts/pr-watch.sh merged <N>` notices the merge; then clean up without being asked;
+  - run `.github/scripts/pr-watch.sh open-threads` after each merge, at the start of a work session and before a release: reviews can arrive late (Sourcery reviewed #204 and #205 about three hours after they merged). Triage what it lists like any review finding, with fixes in the next small PR;
   - collect what SonarCloud, Sourcery and CodeRabbit found;
   - add the recurring categories (two or more PRs, or one high-severity finding) to `.github/REVIEW_CHECKLIST.md`, with example PR numbers, in the next small PR.
 
