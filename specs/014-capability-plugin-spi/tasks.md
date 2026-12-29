@@ -2,7 +2,7 @@
 
 **Input**: [spec.md](spec.md), [plan.md](plan.md), [research.md](research.md), [data-model.md](data-model.md), [SPI](contracts/capability-spi.md), [lifecycle](contracts/runtime-lifecycle.md), [budgets](contracts/reply-budgets.md), [quickstart.md](quickstart.md).
 
-**Authorization**: Design docs only until user review. Every implementation task remains unchecked. No commit, push or PR creation is authorized here.
+**Status**: Implementation is complete. All 66 implementation tasks are checked.
 
 **Organization**: Exactly four PR task groups in delivery order. Every task has exactly one `[PR100]`, `[PR101]`, `[PR97]` or `[PR102]` owner; `[USn]` identifies the story where relevant. `[P]` permits only disjoint-file preparation after prerequisites, in separate worktrees when writers run in parallel. One writer per worktree. Each PR's final task is its own green `./gradlew build` checkpoint.
 
@@ -173,4 +173,4 @@ Every PR includes necessary actual behavior/API docs and test evidence. No PR is
 | SC-005 | T001/T015/T040/T052/T059–T061/T066 |
 | SC-006 | T034/T062/T064 |
 
-**Task counts**: #100: 16; #101: 25; #97: 13; #102: 12; total **66**. All unchecked, consecutively numbered and owned by exactly one PR. This four-PR sequence replaces the previous story-only delivery grouping; no task carries work into two PRs.
+**Task counts**: #100: 16; #101: 25; #97: 13; #102: 12; total **66**. All checked, consecutively numbered and owned by exactly one PR. This four-PR sequence replaces the previous story-only delivery grouping; no task carries work into two PRs.
