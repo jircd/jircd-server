@@ -52,14 +52,72 @@ jobs:
         # A hyphen marks a semantic-versioning pre-release (0.1.0-beta.1). Without --prerelease,
         # GitHub would show it as an ordinary release and could label it "Latest".
         run: |
+          set -euo pipefail
           flags=()
           case "${VERSION}" in
             *-*) flags+=(--prerelease) ;;
+          esac
+          # GitHub permits multiple drafts for one tag. Fail clearly on any existing release,
+          # including drafts, so reruns use "Re-run failed jobs" and preserve the original draft.
+          if ! existing=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases" \
+              --jq '.[] | select(.tag_name == env.GITHUB_REF_NAME) | .tag_name'); then
+            echo "::error::Could not list releases; refusing to create a draft."
+            exit 1
+          fi
+          if [ -n "${existing}" ]; then
+            echo "::error::A GitHub release already exists for ${GITHUB_REF_NAME}; refusing to create another."
+            exit 1
+          fi
+          # Copies under names without the version, so that
+          # releases/latest/download/jircd-server.zip (and .tar) is a stable link (#219).
+          dist=jircd-server/build/distributions
+          cp "${dist}/jircd-server-${VERSION}.zip" "${dist}/jircd-server.zip"
+          cp "${dist}/jircd-server-${VERSION}.tar" "${dist}/jircd-server.tar"
+          if gh release create "${GITHUB_REF_NAME}" \
+            jircd-server/build/distributions/*.zip \
+            jircd-server/build/distributions/*.tar \
+            --title "${GITHUB_REF_NAME}" \
+            --verify-tag \
+            --generate-notes \
+            --draft \
+            "${flags[@]}"; then
+            :
+          else
+            # With --draft, gh leaves a partially uploaded draft behind on failure. The duplicate
+            # check above guarantees this tag's draft is ours, so remove it before a failed-job rerun.
+            if gh release delete "${GITHUB_REF_NAME}" --yes --repo "${GITHUB_REPOSITORY}"; then
+              echo "::error::Release creation failed; the partial draft was removed. Fix the cause and re-run the failed job."
+            else
+              echo "::error::Release creation failed and draft cleanup failed. Check for a leftover draft for ${GITHUB_REF_NAME} and delete it before re-running."
+            fi
+            exit 1
+          fi
+
+  # Keep the release draft until the JVM image exists. Assets must be attached before publication
+  # because GitHub releases are immutable; this job is safe to re-run on its own.
+  publish-release:
+    needs: publish-jvm
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # publish the draft after the JVM image is pushed
+    steps:
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          flags=()
+          case "${GITHUB_REF_NAME}" in
+            *-*) ;;
             *)
               # A fix for an older version (v0.1.1 after v0.2.0) must not become the latest
               # release: the download links and the latest image tag (tag-latest) follow it.
-              released=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases" \
-                --jq '.[] | select((.draft or .prerelease) | not) | .tag_name')
+              # Exclude drafts and pre-releases; they cannot determine the stable latest release.
+              if ! released=$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases" \
+                  --jq '.[] | select((.draft or .prerelease) | not) | .tag_name'); then
+                echo "::error::Could not list releases; the draft remains unpublished."
+                exit 1
+              fi
               highest=$(printf '%s\n' "${released}" "${GITHUB_REF_NAME}" | sort -V | tail -n 1)
               if [ "${highest}" = "${GITHUB_REF_NAME}" ]; then
                 flags+=(--latest=true)
@@ -68,23 +126,23 @@ jobs:
               fi
               ;;
           esac
-          # Copies under names without the version, so that
-          # releases/latest/download/jircd-server.zip (and .tar) is a stable link (#219).
-          dist=jircd-server/build/distributions
-          cp "${dist}/jircd-server-${VERSION}.zip" "${dist}/jircd-server.zip"
-          cp "${dist}/jircd-server-${VERSION}.tar" "${dist}/jircd-server.tar"
-          gh release create "${GITHUB_REF_NAME}" \
-            jircd-server/build/distributions/*.zip \
-            jircd-server/build/distributions/*.tar \
-            --title "${GITHUB_REF_NAME}" \
-            --verify-tag \
-            --generate-notes \
-            "${flags[@]}"
+          # A draft can outlive its tag. Publishing it without checking would recreate a missing
+          # tag at main's head, permanently; verify lightweight tags still resolve to this run.
+          if ! tag_sha=$(gh api "repos/${GITHUB_REPOSITORY}/commits/tags/${GITHUB_REF_NAME}" --jq .sha); then
+            echo "::error::Could not resolve ${GITHUB_REF_NAME}; the draft remains unpublished."
+            exit 1
+          fi
+          if [ "${tag_sha}" != "${GITHUB_SHA}" ]; then
+            echo "::error::${GITHUB_REF_NAME} resolves to ${tag_sha}, not this run's ${GITHUB_SHA}; the draft remains unpublished."
+            exit 1
+          fi
+          gh release edit "${GITHUB_REF_NAME}" --draft=false \
+            --repo "${GITHUB_REPOSITORY}" "${flags[@]}"
 
   # Release tags are immutable, so each image is built from the release commit and smoke-tested
-  # before anything is pushed. A failing smoke test leaves the release without that image. The
-  # variants are independent: a native failure never blocks the JVM image (publish-jvm does not
-  # need smoke-native), and the other way round.
+  # before its image is pushed. A failing JVM smoke test leaves the draft unpublished; either
+  # variant's failing smoke test leaves its image unpushed. The variants are independent: a native
+  # failure never blocks JVM publication (publish-jvm does not need smoke-native), and the other way round.
   smoke-jvm:
     runs-on: ubuntu-latest
     steps:
@@ -172,13 +230,13 @@ jobs:
             -t "${IMAGE}:${VERSION}-jvm" -t "${IMAGE}:${VERSION}" .
 
   # Points latest at the JVM image of the highest stable release, without a rebuild. A hyphen marks
-  # a pre-release, which never moves it. Two tags pushed together can both pass the release job's
-  # check before either release exists, leaving GitHub's latest release, and so the
+  # a pre-release, which never moves it. Two tags pushed together can both pass publish-release's
+  # check before either release is published, leaving GitHub's latest release, and so the
   # releases/latest/download links, on the older one; this serialized job corrects that. It goes by
   # the releases list, not this run's tag: concurrency cancels an older pending job, so whichever job
   # runs last must get it right. Safe to re-run on its own.
   tag-latest:
-    needs: publish-jvm
+    needs: publish-release
     if: ${{ !contains(github.ref_name, '-') }}
     runs-on: ubuntu-latest
     permissions:
@@ -219,8 +277,8 @@ jobs:
             echo "::error::Found no stable vX.Y.Z release; latest was not moved."
             exit 1
           fi
-          # Corrected even if the image is still missing: the download links follow this mark, and
-          # immutable releases still allow changing it.
+          # Correct the GitHub latest mark even if an image published outside this workflow is
+          # missing or was removed; the download links still follow this mark.
           # https://docs.github.com/en/code-security/concepts/supply-chain-security/immutable-releases
           if [ "${marked}" != "${highest}" ]; then
             echo "::notice::GitHub marks ${marked} as the latest release; changing it to ${highest}."
@@ -231,7 +289,7 @@ jobs:
           fi
           image="${IMAGE}:${highest#v}"
           if ! error=$(docker buildx imagetools inspect "${image}" 2>&1 >/dev/null); then
-            # Another release without its image yet: its own run moves latest.
+            # A release published outside this workflow, or one whose image was removed.
             if [ "${highest}" != "${GITHUB_REF_NAME}" ] && [[ "${error}" == *"${image}: not found"* ]]; then
               echo "::notice::${image} is not published yet; leaving latest alone."
               exit 0

@@ -89,11 +89,12 @@ Maintainers cut a release by pushing a tag matching `vX.Y.Z` (e.g. `v0.2.0`)
 on a commit on `main`. [`.github/workflows/release.yml`](.github/workflows/release.yml)
 then builds a standalone distribution stamped with that version (overriding
 the `-SNAPSHOT` version in `gradle.properties` for the build) and publishes
-it as a GitHub Release with the `distZip`/`distTar` archives attached, plus copies
-under the fixed names `jircd-server.zip` and `jircd-server.tar`. It also
-builds and smoke-tests the JVM and native container images, and pushes them
-to GHCR as `X.Y.Z` and `X.Y.Z-jvm` (the same image) and `X.Y.Z-native`. Each
-image is pushed only if its own smoke test passes.
+it as a draft GitHub Release with the `distZip`/`distTar` archives attached,
+plus copies under the fixed names `jircd-server.zip` and `jircd-server.tar`.
+The release becomes public only after the JVM image has passed its smoke test
+and been pushed to GHCR as `X.Y.Z` and `X.Y.Z-jvm` (the same image). The native
+image is also smoke-tested and pushed as `X.Y.Z-native`, but its failure does
+not hold up the public release.
 
 A stable release (no hyphen) also points the `latest` image tag at the JVM image
 of the newest stable release. A fix for an older version, such as `v0.1.1`
@@ -110,10 +111,24 @@ git push origin v0.2.0-beta.1
 ```
 
 Push only the tag. Do not create the release on GitHub by hand: the workflow
-creates it, and it fails before publishing any image if a release already
-exists for the tag. If a later job fails, use "Re-run failed jobs", not
-"Re-run all jobs", for the same reason: re-running the release job would fail
-on the release it already created.
+creates a draft, and stops with an error if any release already exists for the
+tag. Do not move or delete the tag while its draft exists. Re-run failed jobs
+only for causes outside the tagged commit; a rerun uses the same commit and
+workflow. If a code or workflow fix is needed, delete any draft and cut a new
+version from the fixed commit. Images already pushed for the failed version
+stay published.
+
+- **`release`**: for an outside cause, if it failed or was cancelled and left
+  a draft, delete the draft on GitHub, keeping the tag, before rerunning.
+- **`smoke-jvm`, `publish-jvm` or `publish-release`**: the draft stays
+  unpublished. A failed `publish-release` means the JVM image is already
+  pushed.
+- **`tag-latest`**: the release is public; use **Re-run failed jobs**.
+- **Native smoke or publish job**: its failure does not block publication after
+  `publish-jvm` succeeds.
+
+Do not choose **Re-run all jobs**: the release job would encounter the draft
+from the first run and stop at the duplicate-tag check.
 
 ## Questions
 
