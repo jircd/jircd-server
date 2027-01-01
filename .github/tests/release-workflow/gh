@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+if [[ "$1" == api ]]; then
+  endpoint=
+  for arg in "${@:2}"; do
+    if [[ "$arg" == repos/* ]]; then endpoint="$arg"; break; fi
+  done
+  printf '%s\n' "$*" >> "${GH_API_CALLS}"
+  if [[ "$endpoint" == repos/*/commits/tags/* ]]; then
+    case "${GH_TAG_MODE:-ok}" in
+      missing) exit 4 ;;
+      moved) payload='{"sha":"sha-other"}' ;;
+      *) payload="{\"sha\":\"${GITHUB_SHA}\"}" ;;
+    esac
+    shift 2
+    while (($#)); do
+      if [[ "$1" == --jq ]]; then printf '%s\n' "$payload" | jq -r "$2"; exit $?; fi
+      shift
+    done
+    exit 0
+  fi
+  if [[ "$endpoint" == repos/*/releases ]]; then
+    if [[ "${GH_SCENARIO}" == failed-list ]]; then exit 9; fi
+    query=.
+    paginated=false
+    shift
+    while (($#)); do
+      case "$1" in
+        --paginate) paginated=true; shift ;;
+        --jq) query="$2"; shift 2 ;;
+        *) shift ;;
+      esac
+    done
+    jq -r "$query" "${GH_FIXTURES}/page1.json"
+    if [[ "$paginated" == true ]]; then jq -r "$query" "${GH_FIXTURES}/page2.json"; fi
+    exit 0
+  fi
+  exit 10
+fi
+
+line=
+for arg in "$@"; do line+="${line:+ }${arg}"; done
+printf '%s\n' "$line" >> "${GH_CALLS}"
+if [[ "$1" == release && "$2" == create && ( "${GH_SCENARIO}" == upload-failure || "${GH_SCENARIO}" == delete-failure ) ]]; then
+  exit 12
+fi
+if [[ "$1" == release && "$2" == delete && "${GH_SCENARIO}" == delete-failure ]]; then
+  exit 13
+fi

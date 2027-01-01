@@ -8,6 +8,12 @@ on:
 permissions:
   contents: read
 
+# A deleted and re-pushed tag starts another run; without serialization, both can create drafts
+# after passing the duplicate check, and one cleanup could delete the other's draft.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 env:
   IMAGE: ghcr.io/jircd/jircd-server
 

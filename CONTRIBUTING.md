@@ -130,6 +130,8 @@ stay published.
 Do not choose **Re-run all jobs**: the release job would encounter the draft
 from the first run and stop at the duplicate-tag check.
 
+When changing the release workflow, run `bash .github/tests/release-workflow/check.sh`.
+
 ## Questions
 
 Open a [discussion or issue](../../issues) if anything above is unclear.
