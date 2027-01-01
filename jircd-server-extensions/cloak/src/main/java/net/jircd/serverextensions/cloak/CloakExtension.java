@@ -16,9 +16,13 @@
 package net.jircd.serverextensions.cloak;
 
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
+import java.security.GeneralSecurityException;
+import java.security.Key;
+import java.security.SecureRandom;
 import java.util.HexFormat;
+import java.util.Objects;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import net.jircd.core.extension.HostnameDisplayExtension;
 import net.jircd.core.extension.ServerContext;
 import net.jircd.core.extension.ServerExtension;
@@ -28,12 +32,27 @@ import net.jircd.core.extension.ServerExtension;
  * claiming the {@code hostname-display} extension point (research.md "Cloak extension boundary") —
  * {@code jircd-core} always keeps the real value on {@code ClientSession} itself and only asks this
  * extension, when enabled, for the *display* value; administrators and this client's own
- * self-lookups bypass it entirely, reading the real value directly.
+ * self-lookups bypass it entirely, reading the real value directly. A runtime-generated secret
+ * keeps the displayed value stable for this extension instance without exposing an unkeyed,
+ * guessable hash of the address.
  */
 public final class CloakExtension implements ServerExtension, HostnameDisplayExtension {
 
     public static final String EXTENSION_ID = "cloak";
-    private static final String HASH_ALGORITHM = "SHA-256";
+    private static final String MAC_ALGORITHM = "HmacSHA256";
+    private final Key key;
+
+    /**
+     * Creates a fresh random key for this instance. Cloaked hosts stay stable while the server
+     * runs, including across extension toggles, and differ after a restart.
+     */
+    public CloakExtension() {
+        this(new RuntimeKey().create());
+    }
+
+    CloakExtension(Key key) {
+        this.key = Objects.requireNonNull(key, "key");
+    }
 
     @Override
     public String id() {
@@ -47,23 +66,34 @@ public final class CloakExtension implements ServerExtension, HostnameDisplayExt
 
     @Override
     public void start(ServerContext context) {
-        // Nothing to set up: display() depends only on the hostname it is given.
+        // The per-instance key is generated at construction and retained across toggles.
     }
 
     @Override
     public void stop() {
-        // Nothing to release: this extension holds no resources.
+        // No external resources; the in-memory key remains for a later enable in this process.
     }
 
-    /** A stable, deterministic, non-reversible-in-practice value — no algorithm is mandated. */
+    /** Returns a stable per-instance keyed value that does not disclose the input address. */
     @Override
     public String display(String realHostname) {
         try {
-            MessageDigest digest = MessageDigest.getInstance(HASH_ALGORITHM);
-            byte[] hash = digest.digest(realHostname.getBytes(StandardCharsets.UTF_8));
+            Mac mac = Mac.getInstance(MAC_ALGORITHM);
+            mac.init(key);
+            byte[] hash = mac.doFinal(realHostname.getBytes(StandardCharsets.UTF_8));
             return "user-" + HexFormat.of().formatHex(hash, 0, 8);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(HASH_ALGORITHM + " is always available on the JDK", e);
+        } catch (GeneralSecurityException e) {
+            throw new IllegalStateException("Unable to compute cloak HMAC", e);
+        }
+    }
+
+    private static final class RuntimeKey {
+        private final SecureRandom secureRandom = new SecureRandom();
+
+        private SecretKeySpec create() {
+            byte[] keyBytes = new byte[32];
+            secureRandom.nextBytes(keyBytes);
+            return new SecretKeySpec(keyBytes, MAC_ALGORITHM);
         }
     }
 }

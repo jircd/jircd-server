@@ -473,11 +473,10 @@ was previously missing and needed its own definition (FR-048).
   a ban resistant to evasion via `cloak` (FR-031): matching only the
   presented form would let a client dodge a mask targeting their real,
   underlying network identity simply by having a different value
-  displayed. This never exposes a real hostname/IP to the operator who
-  wrote the mask — they still only ever see a match/no-match outcome,
-  the same opaque signal any ban already produces; FR-032's restriction
-  on *viewing* real hostnames/IPs is unrelated to and unaffected by
-  this.
+  displayed. A mask does not directly return a real hostname/IP, but its
+  match/no-match outcome lets channel operators test candidate addresses
+  through join or speech behavior. `ban-exception` and `invite-exception`
+  masks also match the real address and expose their corresponding behavior.
 - `invite-only` (`i`, FR-065) and `invite-exception` (`I`) affect only
   the invite gate: a matching `I` mask or `INVITE`-granted invitation
   satisfies `+i`, while `ban-mask` is checked independently and `e`
@@ -580,6 +579,15 @@ was previously missing and needed its own definition (FR-048).
   disambiguate explicitly; the target itself already does.
 
 ### Administration (Story 6)
+
+When `cloak` is enabled, other clients see a stable per-process keyed host
+value (`user-` plus 16 lowercase hexadecimal digits) in presented identities.
+The in-memory secret is regenerated at each server restart, so these values
+change after restart. Administrators with the `admin` extension enabled
+continue to see real addresses via `WHOHOST` and `WHOIS`. Ban,
+ban-exception and invite-exception masks match the real address as well as
+the presented cloak, so channel operators can test address guesses through
+join, speech and invitation behavior (FR-062).
 
 | Command | Direction | Preconditions | Effect | Replies |
 |---|---|---|---|---|

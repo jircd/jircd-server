@@ -147,6 +147,47 @@ class ContainerContractTest {
     }
 
     @Test
+    void cloakedHostChangesAcrossServerStartsForTheSameAddress() throws Exception {
+        HostPair first = runCloakedServerStart();
+        HostPair second = runCloakedServerStart();
+
+        assertThat(second.real()).isEqualTo(first.real());
+        assertThat(second.cloaked()).isNotEqualTo(first.cloaked());
+    }
+
+    private HostPair runCloakedServerStart() throws Exception {
+        ContainerFixture.write(dir.resolve("etc"), TestServer.adminAndCloakEnabledYaml());
+        String firstRealHost;
+        try (JircdContainer jircd = JircdContainer.start(dir.resolve("etc"));
+                RawIrcClient root = RawIrcClient.connectPlaintext(jircd.plaintextPort());
+                RawIrcClient alice = RawIrcClient.connectPlaintext(jircd.plaintextPort());
+                RawIrcClient bob = RawIrcClient.connectPlaintext(jircd.plaintextPort())) {
+            root.registerAndAwaitWelcome("root", "root");
+            alice.registerAndAwaitWelcome("alice", "alice");
+            bob.registerAndAwaitWelcome("bob", "bob");
+            String cloakedHost = whoisHost(alice, "bob");
+            assertThat(cloakedHost).matches("user-[0-9a-f]{16}");
+            root.send("OPER " + TestServer.ADMIN_USERNAME + " :" + TestServer.ADMIN_PASSWORD);
+            root.readUntil("381", TIMEOUT);
+            root.send("EXTENSION DISABLE cloak");
+            root.readUntil("NOTICE", TIMEOUT);
+            firstRealHost = whoisHost(alice, "bob");
+            return new HostPair(cloakedHost, firstRealHost);
+        }
+    }
+
+    private record HostPair(String cloaked, String real) {}
+
+    private static String whoisHost(RawIrcClient requester, String target) throws Exception {
+        requester.send("WHOIS " + target);
+        String reply = requester.readUntil("311", TIMEOUT);
+        requester.readUntil("318", TIMEOUT);
+        String[] fields = reply.split("\\s+", 7);
+        assertThat(fields).hasSizeGreaterThan(5);
+        return fields[5];
+    }
+
+    @Test
     void tlsRegistrationWorksWithAPkcs12KeystoreAsWellAsPem() throws Exception {
         Path etc = dir.resolve("etc");
         ContainerFixture.writeRaw(etc, ContainerFixture.pkcs12Yaml(""));

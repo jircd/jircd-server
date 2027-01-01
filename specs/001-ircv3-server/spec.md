@@ -665,6 +665,15 @@ their presented (not real) hostname.
   the hostname/IP portion of a client's presented identity (FR-030) with an
   obfuscated value shown to other clients, while the server continues to
   record that client's real, unobfuscated hostname/IP internally.
+  Cloaked values MUST be keyed with a server secret generated at runtime;
+  an observer without that secret MUST NOT be able to recover an address by
+  testing candidate addresses against an unkeyed digest. A value MUST remain
+  stable for the same address while the server process runs, including across
+  disabling and re-enabling the extension, and MAY change after restart.
+  Cloaking does not alter channel-mask matching: ban, ban-exception and
+  invite-exception masks also match the real hostname/IP. A channel operator
+  can test address guesses through the resulting join, speech or invitation
+  behavior.
   Administrators MUST be able to view a client's real hostname/IP at any
   time regardless of whether cloaking is currently applied to it (see
   FR-032). If this extension is disabled while a client it was cloaking
