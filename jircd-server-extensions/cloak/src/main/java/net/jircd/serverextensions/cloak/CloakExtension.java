@@ -42,6 +42,10 @@ public final class CloakExtension implements ServerExtension, HostnameDisplayExt
     private static final String MAC_ALGORITHM = "HmacSHA256";
     private final Key key;
 
+    /**
+     * Creates a fresh random key for this instance. Cloaked hosts stay stable while the server
+     * runs, including across extension toggles, and differ after a restart.
+     */
     public CloakExtension() {
         this(new RuntimeKey().create());
     }
