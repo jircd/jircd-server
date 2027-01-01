@@ -42,12 +42,13 @@ class WallopsCommandTest {
             setWallopsMode(admin, "admin");
             setWallopsMode(operator, "operator");
             setWallopsMode(recipient, "recipient");
+            String presentedHost = presentedHostForAdmin(recipient);
 
             admin.send("WALLOPS :cloaked notice");
 
-            assertCloakedWallops(admin.readUntil("WALLOPS", WAIT));
-            assertCloakedWallops(operator.readUntil("WALLOPS", WAIT));
-            assertCloakedWallops(recipient.readUntil("WALLOPS", WAIT));
+            assertWallopsPrefix(admin.readUntil("WALLOPS", WAIT), presentedHost);
+            assertWallopsPrefix(operator.readUntil("WALLOPS", WAIT), presentedHost);
+            assertWallopsPrefix(recipient.readUntil("WALLOPS", WAIT), presentedHost);
         }
     }
 
@@ -85,12 +86,13 @@ class WallopsCommandTest {
             registerOperator(admin, "admin");
             recipient.registerAndAwaitWelcome("recipient", "recipient");
             setWallopsMode(recipient, "recipient");
+            String presentedHost = presentedHostForAdmin(recipient);
             String original = "🙂".repeat(125) + "x";
 
             admin.send("WALLOPS :" + original);
 
             String received = recipient.readUntil("WALLOPS", WAIT);
-            assertCloakedWallops(received);
+            assertWallopsPrefix(received, presentedHost);
             int commandEnd = received.indexOf(" WALLOPS ") + " WALLOPS ".length();
             int fixedWireBytes =
                     received.substring(0, commandEnd).getBytes(StandardCharsets.UTF_8).length + 2;
@@ -257,7 +259,16 @@ class WallopsCommandTest {
         client.readUntil("MODE " + nick + " +w", WAIT);
     }
 
-    private static void assertCloakedWallops(String line) {
-        assertThat(line).contains("admin!admin@user-").doesNotContain("127.0.0.1");
+    private static String presentedHostForAdmin(RawIrcClient ordinaryUser) throws Exception {
+        ordinaryUser.send("WHOIS admin");
+        String whois = ordinaryUser.readUntil(" 311 ", WAIT);
+        String[] fields = whois.split(" ");
+        String presentedHost = fields[5];
+        assertThat(presentedHost).matches("user-[0-9a-f]{16}");
+        return presentedHost;
+    }
+
+    private static void assertWallopsPrefix(String line, String presentedHost) {
+        assertThat(line).startsWith(":admin!admin@" + presentedHost + " WALLOPS");
     }
 }
