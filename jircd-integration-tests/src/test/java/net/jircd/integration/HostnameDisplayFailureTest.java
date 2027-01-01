@@ -33,7 +33,7 @@ import org.junit.jupiter.api.Test;
 final class HostnameDisplayFailureTest {
 
     private static final Duration WAIT = Duration.ofSeconds(5);
-    private static final AtomicBoolean FAILING = new AtomicBoolean();
+    static final AtomicBoolean FAILING = new AtomicBoolean();
 
     @Test
     void quitAndWhowasShowThePlaceholderWhenTheDisplayFails() throws Exception {
