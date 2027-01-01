@@ -942,11 +942,12 @@ administrator-only real-hostname visibility through the back door; that
 reasoning conflated two different things (*seeing* a real value vs. a
 *pattern happening to match* one) and was corrected once the actual
 requirement was stated explicitly: an operator specifying, say,
-`*!*@*.example.com` never learns any member's real hostname/IP from
-doing so — they only ever observe the same binary outcome any ban
-produces (a match mutes/blocks; a non-match doesn't), exactly as
-opaque as before. What dual-matching actually buys is ban-evasion
-resistance: without it, a client could dodge a mask like
+`*!*@*.example.com` does not receive the real hostname/IP in a reply.
+However, match/no-match outcomes let an operator test candidate addresses
+through whether a user can join or speak; `ban-exception` and
+`invite-exception` masks also match real addresses and expose corresponding
+behavior. What dual-matching buys is ban-evasion resistance: without it, a
+client could dodge a mask like
 `*!*@1.2.3.4` — a pattern chosen specifically because it targets the
 member's real, persistent network identity — simply by having a
 cloaking extension present a different value, even though nothing
@@ -1926,6 +1927,16 @@ someone-else case instead calls the exact same display-value lookup
 message hostmasks use (`UserIdentity.presentedForm`, data-model.md) —
 one resolution function, three call sites (`presentedForm`, `WHOHOST`,
 `WHOIS`), not three independent implementations that could drift apart.
+
+The display value is `user-` followed by the first eight bytes of
+HMAC-SHA256 over the real hostname/IP, encoded as lowercase hexadecimal. The
+32-byte HMAC key is generated with `SecureRandom` when the extension instance
+is constructed, held only in memory, and shared by that instance across
+disable/enable and configuration reloads. A new server process generates a
+new key, so displayed hosts change after restart. A fresh `Mac` is created
+for each call because `Mac` instances are not thread-safe. The key is neither
+configured nor logged or persisted. Ban, ban-exception and invite-exception
+masks also match the real hostname/IP (FR-062).
 
 **Rationale**: This directly satisfies the edge case of "what happens when
 cloaking is disabled while clients are connected" (spec.md Edge Cases): if
