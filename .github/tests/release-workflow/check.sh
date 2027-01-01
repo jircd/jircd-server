@@ -56,7 +56,7 @@ run_create() {
 }
 
 run_publish() {
-  GH_SCENARIO="$1" GH_TAG_MODE="${4:-ok}" GITHUB_REF_NAME="$3" bash "$test_dir/publish-release.sh"
+  GH_SCENARIO="$1" GH_TAG_MODE="${3:-ok}" GITHUB_REF_NAME="$2" bash "$test_dir/publish-release.sh"
 }
 
 expect_failure_with_message() {
@@ -79,6 +79,19 @@ expect_call() {
   if ! grep -Fqx -- "$1" "$test_dir/calls"; then
     cat "$test_dir/calls" >&2
     printf 'Missing exact gh arguments: %s\n' "$1" >&2
+    exit 1
+  fi
+}
+
+expect_one_call() {
+  local call_count=0 ignored_line
+  while IFS= read -r ignored_line; do
+    : "$ignored_line"
+    call_count=$((call_count + 1))
+  done < "$test_dir/calls"
+  if ((call_count != 1)); then
+    cat "$test_dir/calls" >&2
+    printf 'Expected exactly one gh release call for %s, got %s\n' "$1" "$call_count" >&2
     exit 1
   fi
 }
@@ -137,28 +150,29 @@ expect_call 'release delete v1.2.6 --yes --repo jircd/jircd-server'
 expect_no_cleanup_tag 'failed partial-draft cleanup'
 
 : > "$test_dir/calls"; : > "$test_dir/api-calls"
-run_publish stable-newest '' v1.2.6
+run_publish stable-newest v1.2.6
 expect_call 'release edit v1.2.6 --draft=false --repo jircd/jircd-server --latest=true'
 expect_api_call 'commits/tags/v1.2.6'
 : > "$test_dir/calls"; : > "$test_dir/api-calls"
-run_publish stable-older '' v1.2.3
+run_publish stable-older v1.2.3
 expect_call 'release edit v1.2.3 --draft=false --repo jircd/jircd-server --latest=false'
 expect_api_call '--paginate'
 : > "$test_dir/calls"; : > "$test_dir/api-calls"
-run_publish prerelease '' v1.2.6-beta.1
+run_publish prerelease v1.2.6-beta.1
 expect_call 'release edit v1.2.6-beta.1 --draft=false --repo jircd/jircd-server'
 expect_api_call 'commits/tags/v1.2.6-beta.1'
 : > "$test_dir/calls"; : > "$test_dir/api-calls"
-expect_failure_with_message 'Could not list releases; the draft remains unpublished.' run_publish failed-list '' v1.2.6
+expect_failure_with_message 'Could not list releases; the draft remains unpublished.' run_publish failed-list v1.2.6
 expect_no_release_calls 'failed publish listing'
 : > "$test_dir/calls"; : > "$test_dir/api-calls"
-expect_failure_with_message 'Could not resolve v1.2.6; the draft remains unpublished.' run_publish stable-newest '' v1.2.6 missing
+expect_failure_with_message 'Could not resolve v1.2.6; the draft remains unpublished.' run_publish stable-newest v1.2.6 missing
 expect_no_release_calls 'missing tag'
 : > "$test_dir/calls"; : > "$test_dir/api-calls"
-expect_failure_with_message 'resolves to sha-other, not this run' run_publish stable-newest '' v1.2.6 moved
+expect_failure_with_message 'resolves to sha-other, not this run' run_publish stable-newest v1.2.6 moved
 expect_no_release_calls 'moved tag'
 : > "$test_dir/calls"
-run_publish publish-rerun $'v1.2.2\nv1.2.4' v1.2.6
+run_publish publish-rerun v1.2.6
 expect_call 'release edit v1.2.6 --draft=false --repo jircd/jircd-server --latest=true'
+expect_one_call 'published release rerun'
 
 echo 'PASS: release workflow contract and shell cases'

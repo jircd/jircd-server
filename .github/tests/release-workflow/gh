@@ -32,6 +32,10 @@ if [[ "$1" == api ]]; then
         *) shift ;;
       esac
     done
+    if [[ "${GH_SCENARIO}" == publish-rerun ]]; then
+      jq -r "$query" "${GH_FIXTURES}/publish-rerun.json"
+      exit 0
+    fi
     jq -r "$query" "${GH_FIXTURES}/page1.json"
     if [[ "$paginated" == true ]]; then jq -r "$query" "${GH_FIXTURES}/page2.json"; fi
     exit 0
