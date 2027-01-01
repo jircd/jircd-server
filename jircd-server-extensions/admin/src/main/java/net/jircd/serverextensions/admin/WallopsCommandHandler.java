@@ -21,12 +21,13 @@ import java.util.function.Supplier;
 import net.jircd.core.extension.ExtensionRegistry;
 import net.jircd.core.session.ClientSession;
 import net.jircd.core.session.NicknameRegistry;
+import net.jircd.core.session.PresentedIdentity;
 import net.jircd.core.session.UserMode;
 import net.jircd.core.session.command.CommandHandler;
 import net.jircd.core.session.command.Replies;
 import net.jircd.protocol.Command;
-import net.jircd.protocol.Hostmask;
 import net.jircd.protocol.Message;
+import net.jircd.protocol.MessageSerializer;
 import net.jircd.protocol.NumericReply;
 
 /**
@@ -37,6 +38,8 @@ import net.jircd.protocol.NumericReply;
  * recipient.
  */
 public final class WallopsCommandHandler implements CommandHandler {
+
+    private static final String COMMAND_NAME = "WALLOPS";
 
     private final NicknameRegistry nicknameRegistry;
     private final ExtensionRegistry extensionRegistry;
@@ -57,7 +60,7 @@ public final class WallopsCommandHandler implements CommandHandler {
             return;
         }
         if (AdminPrivilege.rejectIfTooFewParams(
-                session, serverName.get(), "WALLOPS", message.params(), 1)) {
+                session, serverName.get(), COMMAND_NAME, message.params(), 1)) {
             return;
         }
         String text = message.params().getFirst();
@@ -71,9 +74,11 @@ public final class WallopsCommandHandler implements CommandHandler {
             return;
         }
 
-        String prefix =
-                Hostmask.format(session.nickname(), session.ident(), session.realHostname());
-        Message notice = new Message(Map.of(), prefix, Command.WALLOPS, "WALLOPS", List.of(text));
+        String prefix = PresentedIdentity.presentedForm(session, extensionRegistry);
+        String fittedText =
+                MessageSerializer.fitTrailing(text, prefix, Command.WALLOPS, COMMAND_NAME);
+        Message notice =
+                new Message(Map.of(), prefix, Command.WALLOPS, COMMAND_NAME, List.of(fittedText));
         for (ClientSession recipient : nicknameRegistry.all()) {
             if (recipient.userModes().contains(UserMode.WALLOPS) && recipient.writer() != null) {
                 recipient.writer().enqueueRaw(notice);

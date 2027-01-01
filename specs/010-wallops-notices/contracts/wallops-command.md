@@ -22,7 +22,7 @@ Full Numeric Catalog — none is newly introduced by this feature.
 
 | Command | Direction | Preconditions | Effect | Replies |
 |---|---|---|---|---|
-| `WALLOPS <text>` | C→S | Sender holds administrator privilege (`ClientSession.isAdministrator()`) AND the `admin` extension is currently `ENABLED` (`AdminPrivilege.isAuthorized`, same gate every other admin command uses) | Sends `<text>` as a `WALLOPS` message, prefixed with the sending administrator's own hostmask, to every currently connected session whose `userModes()` contains `wallops` (including the sender, if the sender's own `wallops` mode is set) | None on success (silent, like `NOTICE`) — see error replies below |
+| `WALLOPS <text>` | C→S | Sender holds administrator privilege (`ClientSession.isAdministrator()`) AND the `admin` extension is currently `ENABLED` (`AdminPrivilege.isAuthorized`, same gate every other admin command uses) | Sends `<text>` as a `WALLOPS` message, prefixed with the sending administrator's presented hostmask, to every currently connected session whose `userModes()` contains `wallops` (including the sender, if the sender's own `wallops` mode is set). The trailing text is trimmed to fit the 512-byte command limit, on a Unicode code-point boundary. | None on success (silent, like `NOTICE`) — see error replies below |
 
 **Error replies**:
 

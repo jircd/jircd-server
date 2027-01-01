@@ -9,7 +9,7 @@ Entities section; consistent with how `WALLOPS` notices already work).
 
 | Field | Description |
 |---|---|
-| Sender identity | The changed user's `nick!user@host` hostmask, built via `PresentedIdentity.presentedForm` — the same cloak-aware presentation `NICK`'s own channel-mate broadcast already uses, so a recipient never sees the real hostname of a user with `cloak` enabled. `AWAY` requires no privilege at all, unlike `WALLOPS` (administrator-only, and not itself cloak-aware) — cloak-awareness here is not optional. |
+| Sender identity | The changed user's `nick!user@host` hostmask, built via `PresentedIdentity.presentedForm` — the same cloak-aware presentation `NICK`'s own channel-mate broadcast already uses, so a recipient never sees the real hostname of a user with `cloak` enabled. `AWAY` requires no privilege at all, unlike administrator-only `WALLOPS`; both commands use the presented identity when building their sender prefix. |
 | New state | Either "away, with a reason" or "no longer away." |
 | Reason | Present only when the new state is "away" — the text the sender's own `AWAY <text>` call supplied, cut on a character boundary if the notice line would exceed 512 bytes. Absent (no trailing parameter) when the new state is "no longer away." |
 

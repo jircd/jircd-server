@@ -17,13 +17,90 @@ package net.jircd.integration;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 
 /**
  * 010-wallops-notices: administrator broadcast via {@code WALLOPS} to {@code +w}-opted-in users.
  */
 class WallopsCommandTest {
+
+    private static final Duration WAIT = Duration.ofSeconds(5);
+    private static final AtomicBoolean FAILING_CLOAK = HostnameDisplayFailureTest.FAILING;
+
+    @Test
+    void wallopsUsesPresentedIdentityForOrdinaryOperatorAndSenderCopies() throws Exception {
+        try (TestServer server = TestServer.start(TestServer.adminAndCloakEnabledYaml());
+                RawIrcClient admin = RawIrcClient.connectPlaintext(server.plaintextPort());
+                RawIrcClient operator = RawIrcClient.connectPlaintext(server.plaintextPort());
+                RawIrcClient recipient = RawIrcClient.connectPlaintext(server.plaintextPort())) {
+            registerOperator(admin, "admin");
+            registerOperator(operator, "operator");
+            recipient.registerAndAwaitWelcome("recipient", "recipient");
+            setWallopsMode(admin, "admin");
+            setWallopsMode(operator, "operator");
+            setWallopsMode(recipient, "recipient");
+            String presentedHost = presentedHostForAdmin(recipient);
+
+            admin.send("WALLOPS :cloaked notice");
+
+            assertWallopsPrefix(admin.readUntil("WALLOPS", WAIT), presentedHost);
+            assertWallopsPrefix(operator.readUntil("WALLOPS", WAIT), presentedHost);
+            assertWallopsPrefix(recipient.readUntil("WALLOPS", WAIT), presentedHost);
+        }
+    }
+
+    @Test
+    void wallopsUsesPlaceholderWhenCloakFails() throws Exception {
+        FAILING_CLOAK.set(false);
+        try (TestServer server =
+                        DiscoveredProbes.startServerExtension(
+                                TestServer.adminEnabledYaml()
+                                        .replace(
+                                                "admin: enabled",
+                                                "admin: enabled\n  flaky-cloak: enabled"),
+                                HostnameDisplayFailureTest.FlakyCloak.class);
+                RawIrcClient admin = RawIrcClient.connectPlaintext(server.plaintextPort());
+                RawIrcClient recipient = RawIrcClient.connectPlaintext(server.plaintextPort())) {
+            registerOperator(admin, "admin");
+            recipient.registerAndAwaitWelcome("recipient", "recipient");
+            setWallopsMode(recipient, "recipient");
+            FAILING_CLOAK.set(true);
+
+            admin.send("WALLOPS :failure-safe notice");
+
+            String received = recipient.readUntil("WALLOPS", WAIT);
+            assertThat(received).contains("@hidden.invalid").doesNotContain("127.0.0.1");
+        } finally {
+            FAILING_CLOAK.set(false);
+        }
+    }
+
+    @Test
+    void maximumWallopsWithCloakIsTrimmedOnCodePointBoundary() throws Exception {
+        try (TestServer server = TestServer.start(TestServer.adminAndCloakEnabledYaml());
+                RawIrcClient admin = RawIrcClient.connectPlaintext(server.plaintextPort());
+                RawIrcClient recipient = RawIrcClient.connectPlaintext(server.plaintextPort())) {
+            registerOperator(admin, "admin");
+            recipient.registerAndAwaitWelcome("recipient", "recipient");
+            setWallopsMode(recipient, "recipient");
+            String presentedHost = presentedHostForAdmin(recipient);
+            String original = "🙂".repeat(125) + "x";
+
+            admin.send("WALLOPS :" + original);
+
+            String received = recipient.readUntil("WALLOPS", WAIT);
+            assertWallopsPrefix(received, presentedHost);
+            int commandEnd = received.indexOf(" WALLOPS ") + " WALLOPS ".length();
+            int fixedWireBytes =
+                    received.substring(0, commandEnd).getBytes(StandardCharsets.UTF_8).length + 2;
+            int expectedEmojiCount = (512 - fixedWireBytes) / 4;
+            String trailing = received.substring(commandEnd);
+            assertThat(trailing).isEqualTo("🙂".repeat(expectedEmojiCount));
+        }
+    }
 
     @Test
     void adminWallopsIsDeliveredToOptedInRecipientWithSenderHostmaskPrefix() throws Exception {
@@ -169,5 +246,29 @@ class WallopsCommandTest {
             admin.send("WALLOPS :should now be rejected");
             assertThat(admin.readUntil("481", Duration.ofSeconds(5))).contains("481");
         }
+    }
+
+    private static void registerOperator(RawIrcClient client, String nick) throws Exception {
+        client.registerAndAwaitWelcome(nick, nick);
+        client.send("OPER " + TestServer.ADMIN_USERNAME + " :" + TestServer.ADMIN_PASSWORD);
+        client.readUntil("381", WAIT);
+    }
+
+    private static void setWallopsMode(RawIrcClient client, String nick) throws Exception {
+        client.send("MODE " + nick + " +w");
+        client.readUntil("MODE " + nick + " +w", WAIT);
+    }
+
+    private static String presentedHostForAdmin(RawIrcClient ordinaryUser) throws Exception {
+        ordinaryUser.send("WHOIS admin");
+        String whois = ordinaryUser.readUntil(" 311 ", WAIT);
+        String[] fields = whois.split(" ");
+        String presentedHost = fields[5];
+        assertThat(presentedHost).matches("user-[0-9a-f]{16}");
+        return presentedHost;
+    }
+
+    private static void assertWallopsPrefix(String line, String presentedHost) {
+        assertThat(line).startsWith(":admin!admin@" + presentedHost + " WALLOPS");
     }
 }
