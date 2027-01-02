@@ -361,8 +361,8 @@ independently.
 **Goal**: A registered client can look up nickname/ident/hostname/real-name
 information about themselves or another connected user (`WHOIS`), and
 can search for users by channel, exact nickname, or wildcard mask
-(`WHO`) — with every returned hostname/IP using the target's presented
-value as FR-038 requires, and `WHO`'s search forms respecting `invisible`
+(`WHO`) — with ordinary identity fields using the target's presented value
+as FR-038 requires, and `WHO`'s search forms respecting `invisible`
 (FR-044/FR-061).
 
 **Independent Test**: Look up your own information and confirm it's
