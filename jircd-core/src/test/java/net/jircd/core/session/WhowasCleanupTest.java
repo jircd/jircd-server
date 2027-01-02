@@ -75,6 +75,9 @@ class WhowasCleanupTest {
                             Duration.ofSeconds(2));
             assertThat(message)
                     .isEqualTo("WHOWAS cleanup failed with java.lang.IllegalStateException");
+            assertThat(logs.events())
+                    .singleElement()
+                    .satisfies(event -> assertThat(event.throwableMessage()).isNull());
             assertThat(logs.messages())
                     .hasSize(1)
                     .noneMatch(value -> value.contains("203.0.113.42"));
@@ -102,6 +105,9 @@ class WhowasCleanupTest {
             assertThat(awaitRetainedCount(history, 0, Duration.ofSeconds(2))).isTrue();
             assertThat(readings.get()).isGreaterThanOrEqualTo(3);
             assertThat(logs.messages()).containsExactly("WHOWAS cleanup did not complete");
+            assertThat(logs.events())
+                    .singleElement()
+                    .satisfies(event -> assertThat(event.throwableMessage()).isNull());
         }
     }
 

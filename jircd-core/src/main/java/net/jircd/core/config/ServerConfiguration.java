@@ -129,6 +129,16 @@ public record ServerConfiguration(
     }
 
     public ServerConfiguration {
+        if (whowasMaxAgeSeconds < WHOWAS_MAX_AGE_SECONDS_FLOOR
+                || whowasMaxAgeSeconds > WHOWAS_MAX_AGE_SECONDS_CEILING) {
+            throw new IllegalArgumentException(
+                    "whowasMaxAgeSeconds must be between "
+                            + WHOWAS_MAX_AGE_SECONDS_FLOOR
+                            + " and "
+                            + WHOWAS_MAX_AGE_SECONDS_CEILING
+                            + ", got: "
+                            + whowasMaxAgeSeconds);
+        }
         // Not Map.copyOf: startup enables providers in the maps' entry order.
         capabilityStates = Collections.unmodifiableMap(new LinkedHashMap<>(capabilityStates));
         serverExtensionStates =

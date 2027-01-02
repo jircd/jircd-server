@@ -30,6 +30,30 @@ import org.junit.jupiter.params.provider.ValueSource;
 class ServerConfigurationTest {
 
     @ParameterizedTest
+    @ValueSource(
+            ints = {
+                ServerConfiguration.WHOWAS_MAX_AGE_SECONDS_FLOOR,
+                ServerConfiguration.WHOWAS_MAX_AGE_SECONDS_CEILING
+            })
+    void canonicalConstructorAcceptsWhowasAgeBounds(int age) {
+        assertThat(
+                        configuration(Map.of(), Map.of(), List.of(), List.of(), age)
+                                .whowasMaxAgeSeconds())
+                .isEqualTo(age);
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            ints = {
+                ServerConfiguration.WHOWAS_MAX_AGE_SECONDS_FLOOR - 1,
+                ServerConfiguration.WHOWAS_MAX_AGE_SECONDS_CEILING + 1
+            })
+    void canonicalConstructorRejectsWhowasAgeOutsideBounds(int age) {
+        assertThatThrownBy(() -> configuration(Map.of(), Map.of(), List.of(), List.of(), age))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @ParameterizedTest
     @ValueSource(ints = {0, -1})
     void listenerRejectsNonpositiveBacklog(int backlog) {
         assertThatThrownBy(() ->
@@ -123,6 +147,20 @@ class ServerConfigurationTest {
             Map<String, Boolean> extensions,
             List<ServerConfiguration.Listener> listeners,
             List<ServerConfiguration.AdministratorCredential> credentials) {
+        return configuration(
+                capabilities,
+                extensions,
+                listeners,
+                credentials,
+                ServerConfiguration.DEFAULT_WHOWAS_MAX_AGE_SECONDS);
+    }
+
+    private static ServerConfiguration configuration(
+            Map<String, Boolean> capabilities,
+            Map<String, Boolean> extensions,
+            List<ServerConfiguration.Listener> listeners,
+            List<ServerConfiguration.AdministratorCredential> credentials,
+            int whowasMaxAgeSeconds) {
         return new ServerConfiguration(
                 capabilities,
                 extensions,
@@ -139,6 +177,7 @@ class ServerConfigurationTest {
                 ServerConfiguration.DEFAULT_OPER_LOCKOUT_SECONDS,
                 false,
                 ServerConfiguration.DEFAULT_WHOWAS_HISTORY_SIZE,
+                whowasMaxAgeSeconds,
                 ServerConfiguration.DEFAULT_KEEP_ALIVE_FREQUENCY_SECONDS,
                 ServerConfiguration.DEFAULT_SENDQ_LIMIT_BYTES,
                 ServerConfiguration.DEFAULT_MAX_CONNECTIONS,

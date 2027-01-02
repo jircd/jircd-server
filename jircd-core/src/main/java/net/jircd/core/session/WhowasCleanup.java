@@ -19,6 +19,7 @@ import java.time.Duration;
 import java.util.Objects;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -32,38 +33,55 @@ public final class WhowasCleanup implements AutoCloseable {
 
     private final WhowasHistory history;
     private final Duration interval;
+    private final ThreadFactory threadFactory;
     private ScheduledExecutorService executor;
 
     /** Creates cleanup with the production 30-second interval. */
     public WhowasCleanup(WhowasHistory history) {
-        this(history, DEFAULT_INTERVAL);
+        this(history, DEFAULT_INTERVAL, WhowasCleanup::newCleanupThread);
     }
 
     WhowasCleanup(WhowasHistory history, Duration interval) {
+        this(history, interval, WhowasCleanup::newCleanupThread);
+    }
+
+    /**
+     * Creates cleanup with the production 30-second interval. The factory creates the single
+     * cleanup thread, which should be a daemon so it cannot keep the process alive.
+     */
+    public WhowasCleanup(WhowasHistory history, ThreadFactory threadFactory) {
+        this(history, DEFAULT_INTERVAL, threadFactory);
+    }
+
+    private WhowasCleanup(WhowasHistory history, Duration interval, ThreadFactory threadFactory) {
         this.history = Objects.requireNonNull(history);
         this.interval = Objects.requireNonNull(interval);
+        this.threadFactory = Objects.requireNonNull(threadFactory);
         if (interval.isZero() || interval.isNegative()) {
             throw new IllegalArgumentException("interval must be positive");
         }
     }
 
-    /** Starts the daemon cleanup task once; calling this more than once is harmless. */
+    /**
+     * Starts the daemon cleanup task once; calling this more than once is harmless. Returns true
+     * when this call starts cleanup, or false when cleanup was already running.
+     */
     @SuppressWarnings("PMD.CloseResource")
-    public synchronized void start() {
-        if (executor != null) return;
+    public synchronized boolean start() {
+        if (executor != null) return false;
         ScheduledExecutorService created =
-                Executors.newSingleThreadScheduledExecutor(task -> {
-                    Thread thread = new Thread(task, THREAD_NAME);
-                    thread.setDaemon(true);
-                    return thread;
-                });
+                Executors.newSingleThreadScheduledExecutor(threadFactory);
         executor = created;
+        boolean succeeded = false;
         try {
             scheduleNext(created);
-        } catch (RuntimeException failure) {
-            executor = null;
-            created.shutdownNow();
-            throw failure;
+            succeeded = true;
+            return true;
+        } finally {
+            if (!succeeded) {
+                if (executor == created) executor = null;
+                created.shutdownNow();
+            }
         }
     }
 
@@ -77,6 +95,12 @@ public final class WhowasCleanup implements AutoCloseable {
 
     Duration interval() {
         return interval;
+    }
+
+    private static Thread newCleanupThread(Runnable task) {
+        Thread thread = new Thread(task, THREAD_NAME);
+        thread.setDaemon(true);
+        return thread;
     }
 
     private void runCleanup(ScheduledExecutorService owner) {

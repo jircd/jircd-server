@@ -26,13 +26,17 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.locks.LockSupport;
 import java.util.concurrent.locks.ReentrantLock;
 import net.jircd.core.testing.LogCapture;
 import net.jircd.core.testing.LogCapture.CapturedEvent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** The shutdown budget (spec 016 FR-009) against a lifecycle that is busy. */
 class JircdServerApplicationShutdownTest {
@@ -64,11 +68,78 @@ class JircdServerApplicationShutdownTest {
                             "serverName: test.jircd.local\nlisteners:\n  - port: "
                                     + occupied.getLocalPort()
                                     + "\n    bindAddress: 127.0.0.1\n    tls: false\n");
-            JircdServerApplication application = new JircdServerApplication(config);
+            AtomicInteger factoryCalls = new AtomicInteger();
+            ThreadFactory threadFactory =
+                    task -> {
+                        factoryCalls.incrementAndGet();
+                        Thread thread = new Thread(task, "jircd-whowas-cleanup");
+                        thread.setDaemon(true);
+                        return thread;
+                    };
+            JircdServerApplication application =
+                    new JircdServerApplication(config, System::nanoTime, threadFactory);
             assertThatThrownBy(application::start).isInstanceOf(IOException.class);
 
+            assertThat(factoryCalls).hasValue(1);
             assertThat(awaitCleanupThread(false, Duration.ofMillis(100))).isTrue();
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void cleanupStartFailureLeavesNoListenerAndCanBeRetried(boolean error) throws Exception {
+        Path config =
+                Files.writeString(
+                        dir.resolve("retry.yaml"),
+                        "serverName: test.jircd.local\nlisteners:\n  - port: 0\n    bindAddress: 127.0.0.1\n    tls: false\n");
+        AtomicInteger factoryCalls = new AtomicInteger();
+        ThreadFactory threadFactory =
+                task -> {
+                    if (factoryCalls.getAndIncrement() == 0) {
+                        if (error) throw new AssertionError("factory failure");
+                        throw new IllegalStateException("factory failure");
+                    }
+                    Thread thread = new Thread(task, "jircd-whowas-cleanup");
+                    thread.setDaemon(true);
+                    return thread;
+                };
+        JircdServerApplication application =
+                new JircdServerApplication(config, System::nanoTime, threadFactory);
+        try {
+            assertThatThrownBy(application::start)
+                    .isInstanceOf(error ? AssertionError.class : IllegalStateException.class);
+            assertThat(application.ownedListenerCountForTesting()).isZero();
+            assertThat(awaitCleanupThread(false, Duration.ofMillis(100))).isTrue();
+            application.start();
+            assertThat(application.ownedListenerCountForTesting()).isEqualTo(1);
+            assertThat(awaitCleanupThread(true, Duration.ofSeconds(2))).isTrue();
+        } finally {
+            application.stop();
+        }
+        assertThat(awaitCleanupThread(false, Duration.ofSeconds(2))).isTrue();
+    }
+
+    @Test
+    void failingSecondStartKeepsExistingWhowasCleanup() throws Exception {
+        int port;
+        try (ServerSocket available = new ServerSocket(0, 50, InetAddress.getLoopbackAddress())) {
+            port = available.getLocalPort();
+        }
+        Path config =
+                Files.writeString(
+                        dir.resolve("second-start.yaml"),
+                        "serverName: test.jircd.local\nlisteners:\n  - port: "
+                                + port
+                                + "\n    bindAddress: 127.0.0.1\n    tls: false\n");
+        JircdServerApplication application = new JircdServerApplication(config);
+        application.start();
+        try {
+            assertThatThrownBy(application::start).isInstanceOf(IOException.class);
+            assertThat(awaitCleanupThread(true, Duration.ofSeconds(2))).isTrue();
+        } finally {
+            application.stop();
+        }
+        assertThat(awaitCleanupThread(false, Duration.ofSeconds(2))).isTrue();
     }
 
     @Test

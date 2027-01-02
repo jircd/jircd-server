@@ -28,11 +28,13 @@ import java.util.List;
 import java.util.Properties;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.function.LongSupplier;
 import net.jircd.core.capability.CapabilityNegotiator;
 import net.jircd.core.config.ConfigurationException;
@@ -188,6 +190,19 @@ public final class JircdServerApplication {
                 nanoTime);
     }
 
+    /** Test seam for failures while creating the WHOWAS cleanup worker. */
+    JircdServerApplication(Path configPath, LongSupplier nanoTime, ThreadFactory threadFactory)
+            throws ConfigurationException, IOException {
+        this(
+                new ConfigurationSource(configPath, ConfigurationSource.WhenAbsent.REFUSE),
+                Overrides.NONE,
+                socket -> {},
+                ConnectionHandler.DEFAULT_REJECTION_DEADLINE,
+                JircdServerApplication::applyLogging,
+                nanoTime,
+                history -> new WhowasCleanup(history, threadFactory));
+    }
+
     /** Test-only deadline override, kept separate from the administrator configuration. */
     JircdServerApplication(
             Path configPath, Consumer<Socket> acceptedSocketCustomizer, Duration rejectionDeadline)
@@ -238,6 +253,25 @@ public final class JircdServerApplication {
             Consumer<ServerConfiguration.Logging> loggingSink,
             LongSupplier nanoTime)
             throws ConfigurationException, IOException {
+        this(
+                source,
+                overrides,
+                acceptedSocketCustomizer,
+                rejectionDeadline,
+                loggingSink,
+                nanoTime,
+                WhowasCleanup::new);
+    }
+
+    private JircdServerApplication(
+            ConfigurationSource source,
+            Overrides overrides,
+            Consumer<Socket> acceptedSocketCustomizer,
+            Duration rejectionDeadline,
+            Consumer<ServerConfiguration.Logging> loggingSink,
+            LongSupplier nanoTime,
+            Function<WhowasHistory, WhowasCleanup> whowasCleanupFactory)
+            throws ConfigurationException, IOException {
         this.loggingSink = loggingSink;
         extensionRegistry.discover(Thread.currentThread().getContextClassLoader());
 
@@ -279,7 +313,7 @@ public final class JircdServerApplication {
                         () -> reloader.current().whowasHistorySize(),
                         () -> reloader.current().whowasMaxAgeSeconds(),
                         nanoTime);
-        this.whowasCleanup = new WhowasCleanup(whowasHistory);
+        this.whowasCleanup = whowasCleanupFactory.apply(whowasHistory);
         this.disconnectCleanup =
                 new DisconnectCleanup(
                         nicknameRegistry,
@@ -562,13 +596,19 @@ public final class JircdServerApplication {
         PlaintextListener previousPlaintextListener = plaintextListener;
         @SuppressWarnings("PMD.CloseResource")
         TlsListener previousTlsListener = tlsListener;
+        boolean cleanupStartedByThisStart = false;
+        boolean listenersStarted = false;
         try {
+            cleanupStartedByThisStart = startWhowasCleanup();
             startListeners(listeners);
+            listenersStarted = true;
         } catch (IOException | GeneralSecurityException | RuntimeException failure) {
             rollbackStart(failure, previousListenerCount);
             plaintextListener = previousPlaintextListener;
             tlsListener = previousTlsListener;
             throw failure;
+        } finally {
+            if (!listenersStarted && cleanupStartedByThisStart) stopWhowasCleanup();
         }
         if (shuttingDown.get()) {
             // Shutdown began while the listeners were coming up. It cannot close them while this
@@ -576,13 +616,13 @@ public final class JircdServerApplication {
             closeListenersOpenedByThisStart(previousListenerCount);
             plaintextListener = previousPlaintextListener;
             tlsListener = previousTlsListener;
+            if (cleanupStartedByThisStart) stopWhowasCleanup();
         } else {
             // Not by the listeners: an overridden port puts one there without a file.
             if (!reloader.fileLoaded()) {
                 openDefaultPort = plaintextListener.boundPort();
             }
             warnIfNoFile();
-            startWhowasCleanup();
         }
     }
 
@@ -630,8 +670,8 @@ public final class JircdServerApplication {
         defaultListenerPort = port;
     }
 
-    private synchronized void startWhowasCleanup() {
-        if (!shuttingDown.get()) whowasCleanup.start();
+    private synchronized boolean startWhowasCleanup() {
+        return !shuttingDown.get() && whowasCleanup.start();
     }
 
     private synchronized void stopWhowasCleanup() {

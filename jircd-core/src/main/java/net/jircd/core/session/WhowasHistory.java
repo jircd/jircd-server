@@ -48,6 +48,11 @@ public final class WhowasHistory {
         this.nanoTime = System::nanoTime;
     }
 
+    /**
+     * Creates history using live capacity and age suppliers, read on each operation. The age is in
+     * seconds and must be positive (the server configuration checks this); {@code nanoTime} must
+     * return monotonic nanoseconds.
+     */
     public WhowasHistory(IntSupplier capacity, LongSupplier maxAgeSeconds, LongSupplier nanoTime) {
         this.capacity = capacity;
         this.maxAgeNanos = () -> secondsToNanos(maxAgeSeconds.getAsLong());
