@@ -353,7 +353,7 @@ administratorCredentials:
   once a minute; nothing is thrown into the command path.
 - **A failing `hostname-display` extension shows `hidden.invalid`.** This covers
   a `RuntimeException` or `LinkageError` from `display` or `extensionPoint`, and
-  a `null`, empty, or whitespace- or control-character-bearing value; the
+  a `null`, empty, colon-leading, or whitespace- or control-character-bearing value; the
   whitespace and control-character check applies to the value after the 63-byte
   cut above. The real hostname is never the fallback. The placeholder is not used to decide access: while the lookup fails,
   a channel with any ban refuses `JOIN` (`474`) and messages (`404` for

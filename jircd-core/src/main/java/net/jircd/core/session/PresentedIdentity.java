@@ -113,7 +113,9 @@ public final class PresentedIdentity {
             return null;
         }
         String shown = host == null ? "" : bounded(host, extension);
-        if (shown.isEmpty() || shown.codePoints().anyMatch(PresentedIdentity::breaksLine)) {
+        if (shown.isEmpty()
+                || shown.startsWith(":")
+                || shown.codePoints().anyMatch(PresentedIdentity::breaksLine)) {
             warnFailed(extension, "unusable value");
             return null;
         }
