@@ -22,13 +22,12 @@ import java.time.Instant;
  * data-model.md "WhowasEntry") — created exactly once, at the moment a session becomes {@code
  * CLOSING}, never retroactively edited.
  *
- * @param realHostname the connection's real hostname/IP, regardless of cloaking — shown only to an
- *     administrator querying {@code WHOWAS} (mirrors {@code WHOHOST}/{@code WHOIS}'s FR-038
- *     resolution), never to anyone else
+ * @param realHostname the connection's real hostname/IP, regardless of cloaking — shown only on a
+ *     separate {@code 378} line to an administrator querying {@code WHOWAS}, never to anyone else
  * @param presentedHostname the value {@code cloak} (if enabled) was displaying for this session at
  *     the moment it disconnected — a snapshot, not a live recomputation against whatever cloak
- *     state happens to be active when {@code WHOWAS} is later queried; shown to every
- *     non-administrator requester
+ *     state happens to be active when {@code WHOWAS} is later queried; shown in {@code 314} to
+ *     every requester
  */
 public record WhowasEntry(
         String nickname,

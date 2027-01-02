@@ -76,6 +76,7 @@ during that window.
 | `312` | `RPL_WHOISSERVER` | `WHOIS`, sent immediately after `311` — this server's own name, restored per 003-irctest-conformance-fixes FR-006 (there being no federation, no other server name could ever appear here) | 003-irctest-conformance-fixes FR-006 |
 | `313` | `RPL_WHOISOPERATOR` | `WHOIS` for a target currently holding the `operator` user mode — visible to any querying client, not gated by administrator privilege or self-lookup (FR-037, FR-044) | FR-037, FR-044 |
 | `318` | `RPL_ENDOFWHOIS` | End of a `WHOIS` reply | FR-037 |
+| `378` | `RPL_WHOISHOST` | Authorized `WHOIS` or `WHOWAS` real-address line immediately after its matching `311` or `314`; omitted when presented and real hostnames are equal | FR-038 |
 | `352` | `RPL_WHOREPLY` | `WHO`, one per (visible) matching user (FR-061) | FR-061 |
 | `315` | `RPL_ENDOFWHO` | End of a `WHO` reply, including a zero-match one (FR-061) | FR-061 |
 | `221` | `RPL_UMODEIS` | `MODE <nickname>` self-query with no mode string (FR-044) | FR-044 |

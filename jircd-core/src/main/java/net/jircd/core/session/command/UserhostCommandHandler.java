@@ -30,9 +30,8 @@ import net.jircd.protocol.NumericReply;
  * {@code USERHOST} — host information for up to 5 nicknames (RFC1459 §4.9,
  * 005-fix-batch-conformance FR-018), completing a command previously recognized but unhandled. One
  * space-separated {@code nick[*]=[+|-]ident@host} entry per found nickname — {@code *} marks an IRC
- * operator, {@code +}/{@code -} marks present/away. The host follows the same FR-038 three-tier
- * resolution {@code WHOIS}/{@code WHO}/{@code WHOWAS} already use — never a second, independent
- * computation of "who gets to see the real value" (research.md "Cloak extension boundary").
+ * operator, {@code +}/{@code -} marks present/away. The host is always the presented identity's
+ * value.
  */
 public final class UserhostCommandHandler implements CommandHandler {
 
@@ -60,10 +59,7 @@ public final class UserhostCommandHandler implements CommandHandler {
                     .lookup(message.params().get(i))
                     .ifPresent(target -> {
                         String hostname =
-                                target == session || session.isAdministrator()
-                                        ? target.realHostname()
-                                        : PresentedIdentity.displayHostname(
-                                                target, extensionRegistry);
+                                PresentedIdentity.displayHostname(target, extensionRegistry);
                         entries.add(
                                 target.nickname()
                                         + (target.userModes().contains(UserMode.OPERATOR)

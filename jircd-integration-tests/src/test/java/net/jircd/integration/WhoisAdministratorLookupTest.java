@@ -20,7 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
 
-class Story7AdminLookupTest {
+class WhoisAdministratorLookupTest {
 
     @Test
     void administratorLookupOfAnotherClientReturnsRealHostnameConsistentWithWhohost()
@@ -40,8 +40,20 @@ class Story7AdminLookupTest {
                     whohostNotice.substring(whohostNotice.indexOf("connecting from ") + 16).trim();
 
             root.send("WHOIS bob");
-            String whoisUser = root.readUntil("311", Duration.ofSeconds(5));
-            assertThat(whoisUser).contains(realHost).doesNotContain("user-");
+            var replies = root.readThroughPong(Duration.ofSeconds(5));
+            String whoisUser =
+                    replies.stream()
+                            .filter(line -> line.contains(" 311 "))
+                            .findFirst()
+                            .orElseThrow();
+            String whoisHost =
+                    replies.stream()
+                            .filter(line -> line.contains(" 378 "))
+                            .findFirst()
+                            .orElseThrow();
+            assertThat(whoisUser).contains("user-").doesNotContain(realHost);
+            assertThat(whoisHost).contains(" 378 root bob :is connecting from " + realHost);
+            assertThat(replies.indexOf(whoisHost)).isEqualTo(replies.indexOf(whoisUser) + 1);
         }
     }
 }

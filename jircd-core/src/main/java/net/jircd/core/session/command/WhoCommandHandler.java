@@ -42,8 +42,8 @@ import net.jircd.protocol.NumericReply;
  * administrator privilege; the mask and no-argument forms only are additionally short-circuited to
  * zero matches when {@code ServerConfiguration.whoMaskEnabled} is {@code false} for a
  * non-administrator (research.md "WHO and invisibility" — the exact-nickname form is deliberately
- * untouched by that setting). Each match's hostname reuses {@code WHOIS}'s FR-038 resolution
- * verbatim. Core protocol behavior, never an optional extension.
+ * untouched by that setting). Each match uses the target's presented hostname. Core protocol
+ * behavior, never an optional extension.
  */
 public final class WhoCommandHandler implements CommandHandler {
 
@@ -141,10 +141,7 @@ public final class WhoCommandHandler implements CommandHandler {
 
     private void sendWhoReply(
             ClientSession requester, ClientSession target, String channelOrStar, Channel channel) {
-        String hostname =
-                target == requester || requester.isAdministrator()
-                        ? target.realHostname()
-                        : PresentedIdentity.displayHostname(target, extensionRegistry);
+        String hostname = PresentedIdentity.displayHostname(target, extensionRegistry);
 
         StringBuilder flags = new StringBuilder(target.isAway() ? "G" : "H");
         if (target.userModes().contains(UserMode.OPERATOR)) {

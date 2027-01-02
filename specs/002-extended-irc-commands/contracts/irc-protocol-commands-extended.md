@@ -125,13 +125,10 @@ whose Full Numeric Catalog already reserves every numeric this feature claims (`
   retained entry), extended leniently to a malformed
   one too. No server parameter is accepted (this server has no server-to-server interface,
   `001-ircv3-server` FR-021).
-- `314 RPL_WHOWASUSER`'s hostname field follows the same FR-038 resolution `WHOIS`/`WHO`
-  already use — the real hostname/IP for an administrator requester, the presented
-  (cloaked, if `cloak` was active) value snapshotted at disconnect time for everyone else.
-  `WHOWAS` is not admin-gated like `WHOHOST`, so it MUST NOT default to always showing the
-  real value the way `WHOHOST` deliberately does — that would leak a disconnected client's
-  real hostname/IP to any registered user, defeating `cloak` for anyone who happens to
-  disconnect.
+- `314 RPL_WHOWASUSER` always uses the presented (cloaked, if `cloak` was active) value
+  snapshotted at disconnect time. An administrator additionally receives `378 RPL_WHOISHOST`
+  immediately after each `314` when the real and presented values differ. A historical nickname
+  does not establish self-identity, so no non-administrator receives the real address.
 
 ## Tag-Only Messages
 

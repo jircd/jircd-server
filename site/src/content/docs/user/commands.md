@@ -38,11 +38,13 @@ Commands are sent as IRC lines. Parameters in angle brackets are placeholders; a
 | `USERHOST` | Request user/host status for nicknames (`RPL_USERHOST` 302). |
 | `VERSION` | Request server version (`RPL_VERSION` 351). |
 | `WHO` | Search users (`RPL_WHOREPLY` 352, `RPL_ENDOFWHO` 315). |
-| `WHOIS` | Request information about a user (replies 311–319 as applicable). |
-| `WHOWAS` | Request remembered information about a former nickname (`RPL_WHOWASUSER` 314, `RPL_ENDOFWHOWAS` 369). |
+| `WHOIS` | Request information about a user (replies 311–319 as applicable; an authorized self or operator lookup may also get `RPL_WHOISHOST` 378). |
+| `WHOWAS` | Request remembered information about a former nickname (`RPL_WHOWASUSER` 314, `RPL_ENDOFWHOWAS` 369; an operator may also get `RPL_WHOISHOST` 378 per entry). |
 | `MODE` | Inspect or change user and channel modes. See [Channel modes](channel-modes.md). |
 | `MOTD` | Request the message of the day (`RPL_MOTD` 372, `RPL_ENDOFMOTD` 376; `ERR_NOMOTD` 422 if unset). |
 
 The optional `admin` server extension adds `OPER`, `EXTENSION`, `REHASH`, `WHOHOST`, `SAJOIN`, `SAMODE`, `KILL`, and `WALLOPS`. These administrative commands require the extension and, where applicable, operator authorization. The optional `message-tags` capability adds `TAGMSG`.
 
 Errors use standard numeric replies, including `ERR_NOSUCHNICK` (401), `ERR_NOSUCHCHANNEL` (403), `ERR_NOTREGISTERED` (451), `ERR_NEEDMOREPARAMS` (461), and `ERR_UNKNOWNCOMMAND` (421). Consult the relevant command's response when diagnosing a rejected request.
+
+With `cloak` enabled, `WHOIS`, `WHOWAS`, `WHO`, and `USERHOST` show the presented (cloaked) hostname in their normal identity fields. You see the real address on a separate `378` line when you WHOIS yourself; operators see it for everyone in WHOIS and WHOWAS. Dropping administrator status with `/mode NICK -o` stops those operator-only lines; a self WHOIS still shows your own real address.

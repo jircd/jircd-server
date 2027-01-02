@@ -69,25 +69,36 @@ public final class WhowasCommandHandler implements CommandHandler {
                     List.of(nickname),
                     "There was no such nickname");
         } else {
+            boolean maySeeRealHostname = session.isAdministrator();
             for (WhowasEntry entry : found) {
-                // Same FR-038 resolution WHOIS/WHO already use: real hostname for an administrator,
-                // the snapshotted presented (cloaked, if it was active) value for everyone else —
-                // WHOWAS is not admin-gated like WHOHOST, so it must not leak the real value to an
-                // ordinary client.
-                String hostname =
-                        session.isAdministrator()
-                                ? entry.realHostname()
-                                : entry.presentedHostname();
+                String hostname = entry.presentedHostname();
                 Replies.sendFitted(
                         session,
                         server,
                         NumericReply.RPL_WHOWASUSER,
                         List.of(entry.nickname(), entry.ident(), hostname, "*"),
                         entry.realname());
+                if (maySeeRealHostname) {
+                    sendRealAddressWhenDifferent(session, server, entry, hostname);
+                }
             }
         }
         Replies.sendFitted(
                 session, server, NumericReply.RPL_ENDOFWHOWAS, List.of(nickname), "End of WHOWAS");
+    }
+
+    /** Sends the operator-only extension line after its own presented WHOWAS entry. */
+    private static void sendRealAddressWhenDifferent(
+            ClientSession session, String server, WhowasEntry entry, String presentedHostname) {
+        if (presentedHostname.equals(entry.realHostname())) {
+            return;
+        }
+        Replies.sendFitted(
+                session,
+                server,
+                NumericReply.RPL_WHOISHOST,
+                List.of(entry.nickname()),
+                "was connecting from " + entry.realHostname());
     }
 
     private static int parseCount(String raw) {

@@ -27,11 +27,9 @@ import net.jircd.protocol.NumericReply;
 
 /**
  * {@code WHOIS} — nickname/ident/hostname/real-name lookup, the sender's own session if no target
- * is given (FR-037). The hostname follows FR-038's three-tier resolution, reusing {@link
- * PresentedIdentity}'s existing computation rather than a new, independent one (research.md "Cloak
- * extension boundary"): real for a self-lookup or an administrator requester, otherwise the same
- * presented value the target's message hostmask already shows this requester. Core protocol
- * behavior, never an optional extension.
+ * is given (FR-037). The 311 hostname is always the value in the target's presented identity. A
+ * self-requester or administrator also gets a separate 378 with the real address when it differs.
+ * Core protocol behavior, never an optional extension.
  */
 public final class WhoisCommandHandler implements CommandHandler {
 
@@ -80,10 +78,8 @@ public final class WhoisCommandHandler implements CommandHandler {
             target = found.get();
         }
 
-        String hostname =
-                target == session || session.isAdministrator()
-                        ? target.realHostname()
-                        : PresentedIdentity.displayHostname(target, extensionRegistry);
+        boolean maySeeRealHostname = target == session || session.isAdministrator();
+        String hostname = PresentedIdentity.displayHostname(target, extensionRegistry);
 
         Replies.sendFitted(
                 session,
@@ -91,6 +87,16 @@ public final class WhoisCommandHandler implements CommandHandler {
                 NumericReply.RPL_WHOISUSER,
                 List.of(target.nickname(), target.ident(), hostname, "*"),
                 target.realname());
+
+        String realHostname = target.realHostname();
+        if (maySeeRealHostname && !hostname.equals(realHostname)) {
+            Replies.sendFitted(
+                    session,
+                    serverName.get(),
+                    NumericReply.RPL_WHOISHOST,
+                    List.of(target.nickname()),
+                    "is connecting from " + realHostname);
+        }
 
         Replies.sendFitted(
                 session,

@@ -204,9 +204,9 @@ was disproven by `irctest`'s own non-deprecated `whowas.py::testWhowasMultiple`,
 `WHOWAS nick2` with NO count parameter and still asserts BOTH retained entries come back. FR-015
 and this decision were corrected to match once this was caught during the T026 irctest re-run,
 before this feature's implementation was considered complete. The handler loops `RPL_WHOWASUSER`
-once per returned entry (each resolving `hostname` via the identical FR-038
-administrator-vs-presented check the pre-006 single-entry path already did) before the
-unconditional closing `369 RPL_ENDOFWHOWAS` — confirmed against `irctest`'s own
+once per returned entry, using the stored presented hostname, and sends an
+administrator-only `378 RPL_WHOISHOST` after each entry when the real and
+presented values differ, before the unconditional closing `369 RPL_ENDOFWHOWAS` — confirmed against `irctest`'s own
 `whowas.py::testWhowasMultiple`/`testWhowasCount1`/`testWhowasCount2`/`testWhowasCountNegative`/
 `testWhowasCountZero`.
 

@@ -31,10 +31,10 @@ import net.jircd.core.extension.ServerExtension;
  * Replaces a client's real hostname/IP with an obfuscated value shown to other clients (FR-031),
  * claiming the {@code hostname-display} extension point (research.md "Cloak extension boundary") —
  * {@code jircd-core} always keeps the real value on {@code ClientSession} itself and only asks this
- * extension, when enabled, for the *display* value; administrators and this client's own
- * self-lookups bypass it entirely, reading the real value directly. A runtime-generated secret
- * keeps the displayed value stable for this extension instance without exposing an unkeyed,
- * guessable hash of the address.
+ * extension, when enabled, for the *display* value. `WHOIS`/`WHOWAS` use that presented value in
+ * their ordinary identity lines and reveal the real value separately only to an authorized
+ * requester. A runtime-generated secret keeps the displayed value stable for this extension
+ * instance without exposing an unkeyed, guessable hash of the address.
  */
 public final class CloakExtension implements ServerExtension, HostnameDisplayExtension {
 

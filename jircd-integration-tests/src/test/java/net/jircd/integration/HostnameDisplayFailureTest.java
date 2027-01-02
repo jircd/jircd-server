@@ -67,6 +67,34 @@ final class HostnameDisplayFailureTest {
         }
     }
 
+    @Test
+    void whoisSelfShowsPlaceholderAndKeepsRealAddressOnAuthorizedLine() throws Exception {
+        FAILING.set(false);
+        try (TestServer server =
+                        DiscoveredProbes.startServerExtension(
+                                "server-extensions:\n  flaky-cloak: enabled\n", FlakyCloak.class);
+                RawIrcClient alice = connect(server)) {
+            alice.registerAndAwaitWelcome("alice", "alice");
+            FAILING.set(true);
+
+            alice.send("WHOIS alice");
+            var replies = alice.readThroughPong(WAIT);
+            String user =
+                    replies.stream()
+                            .filter(line -> line.contains(" 311 "))
+                            .findFirst()
+                            .orElseThrow();
+            String address =
+                    replies.stream()
+                            .filter(line -> line.contains(" 378 "))
+                            .findFirst()
+                            .orElseThrow();
+            assertThat(user).contains(" hidden.invalid ").doesNotContain("127.0.0.1");
+            assertThat(address).contains(" 378 alice alice :is connecting from 127.0.0.1");
+            assertThat(replies.indexOf(address)).isEqualTo(replies.indexOf(user) + 1);
+        }
+    }
+
     private static boolean namesTheRealHost(String line) {
         return line.contains("127.0.0.1") || line.contains("localhost");
     }
