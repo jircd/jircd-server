@@ -18,9 +18,86 @@ package net.jircd.core.session;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.time.Instant;
+import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.Test;
 
 class WhowasHistoryTest {
+
+    @Test
+    void expiresAtAgeLimitAndCleanupRemovesStoredRecords() {
+        AtomicLong now = new AtomicLong(100_000_000_000L);
+        WhowasHistory history = new WhowasHistory(() -> 10, () -> 10, now::get);
+        history.add(entry("erin", Instant.EPOCH));
+
+        now.set(109_000_000_000L);
+        assertThat(history.mostRecentFor("erin")).isPresent();
+        now.set(110_000_000_000L);
+        assertThat(history.cleanupExpired()).isEqualTo(1);
+        assertThat(history.retainedCount()).isZero();
+        assertThat(history.mostRecentFor("erin")).isEmpty();
+    }
+
+    @Test
+    void expiresOldestRecordsAndAppliesChangedAgeLimitToRetainedRecords() {
+        AtomicLong now = new AtomicLong(0);
+        AtomicLong ageLimit = new AtomicLong(10);
+        WhowasHistory history = new WhowasHistory(() -> 10, ageLimit::get, now::get);
+        history.add(entry("old", Instant.MAX));
+        now.set(5_000_000_000L);
+        history.add(entry("young", Instant.MIN));
+        now.set(10_000_000_000L);
+
+        assertThat(history.mostRecentFor("old")).isEmpty();
+        assertThat(history.mostRecentFor("young")).isPresent();
+        ageLimit.set(5);
+        assertThat(history.cleanupExpired()).isEqualTo(1);
+        assertThat(history.retainedCount()).isZero();
+        ageLimit.set(100);
+        assertThat(history.mostRecentFor("old")).isEmpty();
+        assertThat(history.mostRecentFor("young")).isEmpty();
+    }
+
+    @Test
+    void appliesCapacityAndAgeLimitTogether() {
+        AtomicLong now = new AtomicLong();
+        WhowasHistory history = new WhowasHistory(() -> 2, () -> 10, now::get);
+        history.add(entry("first", Instant.EPOCH));
+        now.set(1_000_000_000L);
+        history.add(entry("second", Instant.EPOCH));
+        now.set(2_000_000_000L);
+        history.add(entry("third", Instant.EPOCH));
+        assertThat(history.retainedCount()).isEqualTo(2);
+        assertThat(history.mostRecentFor("first")).isEmpty();
+        now.set(11_000_000_000L);
+
+        assertThat(history.mostRecentFor("second")).isEmpty();
+        assertThat(history.mostRecentFor("third")).isPresent();
+    }
+
+    @Test
+    void expiresCorrectlyWhenMonotonicClockWraps() {
+        long start = Long.MAX_VALUE - 5_000_000_000L;
+        AtomicLong now = new AtomicLong(start);
+        WhowasHistory history = new WhowasHistory(() -> 10, () -> 10, now::get);
+        history.add(entry("erin", Instant.EPOCH));
+
+        now.set(Long.MIN_VALUE + 4_999_999_998L);
+        assertThat(history.mostRecentFor("erin")).isPresent();
+        now.incrementAndGet();
+        assertThat(history.mostRecentFor("erin")).isEmpty();
+    }
+
+    @Test
+    void doesNotUseWallClockDisconnectTimeForAge() {
+        AtomicLong now = new AtomicLong();
+        WhowasHistory history = new WhowasHistory(() -> 10, () -> 10, now::get);
+        history.add(entry("past", Instant.MIN));
+        history.add(entry("future", Instant.MAX));
+
+        now.set(9_000_000_000L);
+        assertThat(history.mostRecentFor("past")).isPresent();
+        assertThat(history.mostRecentFor("future")).isPresent();
+    }
 
     private static WhowasEntry entry(String nickname, Instant disconnectedAt) {
         return new WhowasEntry(

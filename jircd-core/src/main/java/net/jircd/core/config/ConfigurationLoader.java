@@ -244,6 +244,13 @@ public final class ConfigurationLoader {
                         "whowasHistorySize",
                         ServerConfiguration.DEFAULT_WHOWAS_HISTORY_SIZE,
                         ServerConfiguration.WHOWAS_HISTORY_SIZE_CEILING);
+        int whowasMaxAgeSeconds =
+                intWithinBounds(
+                        root,
+                        "whowasMaxAgeSeconds",
+                        ServerConfiguration.DEFAULT_WHOWAS_MAX_AGE_SECONDS,
+                        ServerConfiguration.WHOWAS_MAX_AGE_SECONDS_FLOOR,
+                        ServerConfiguration.WHOWAS_MAX_AGE_SECONDS_CEILING);
         int keepAliveFrequencySeconds =
                 positiveIntWithinCeiling(
                         root,
@@ -306,6 +313,7 @@ public final class ConfigurationLoader {
                         root.containsKey(OPER_REQUIRE_TLS_KEY)
                                 && asBoolean(root.get(OPER_REQUIRE_TLS_KEY), OPER_REQUIRE_TLS_KEY),
                         whowasHistorySize,
+                        whowasMaxAgeSeconds,
                         keepAliveFrequencySeconds,
                         sendqLimitBytes,
                         positiveIntWithinCeiling(

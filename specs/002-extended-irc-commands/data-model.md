@@ -49,7 +49,7 @@ composition root that owns `NicknameRegistry`/`ChannelRegistry`
 
 | Field | Type | Notes |
 |---|---|---|
-| `entries` | bounded ring buffer of `WhowasEntry`, capacity `ServerConfiguration.whowasHistorySize` | Global across all nicknames (research.md "WHOWAS bounded history store") — not one bucket per nickname. Newest entry evicts the oldest once at capacity, regardless of which nicknames either belongs to. |
+| `entries` | bounded deque of private `(WhowasEntry, addedAtNanos)` values, capacity `ServerConfiguration.whowasHistorySize` | Global across all nicknames, ordered by monotonic insertion time. Newest entry evicts the oldest at capacity; entries at or past `whowasMaxAgeSeconds` are also removed. The public `WhowasEntry` remains unchanged. |
 
 **Validation rules**:
 - A lookup for a nickname with no matching entry MUST be distinguishable from a nickname
@@ -62,6 +62,10 @@ composition root that owns `NicknameRegistry`/`ChannelRegistry`
   non-positive value at load time, the same "explicit, actionable validation error, not a
   silent default substitution" posture every other bounded numeric setting already uses
   (`specs/001-ircv3-server/contracts/server-configuration.md`).
+- `whowasMaxAgeSeconds` defaults to 21,600 (six hours) and MUST be between 60 and 604,800
+  seconds inclusive. Age is measured with `System.nanoTime`, independently of
+  `WhowasEntry.disconnectedAt`; lookup hides expired records immediately and server cleanup runs
+  every 30 seconds to remove them from the store. Reload applies to records still retained.
 
 ## Entity Relationships (this feature's additions)
 
