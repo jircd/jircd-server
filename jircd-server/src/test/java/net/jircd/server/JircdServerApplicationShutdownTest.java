@@ -16,13 +16,18 @@
 package net.jircd.server;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.io.IOException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.locks.LockSupport;
 import java.util.concurrent.locks.ReentrantLock;
 import net.jircd.core.testing.LogCapture;
 import net.jircd.core.testing.LogCapture.CapturedEvent;
@@ -33,6 +38,51 @@ import org.junit.jupiter.api.io.TempDir;
 class JircdServerApplicationShutdownTest {
 
     @TempDir Path dir;
+
+    @Test
+    void whowasCleanupThreadStartsAndStopsWithTheServer() throws Exception {
+        JircdServerApplication application = application();
+        application.start();
+        try {
+            assertThat(awaitCleanupThread(true, Duration.ofSeconds(2))).isTrue();
+            application.stop();
+            assertThat(awaitCleanupThread(false, Duration.ofSeconds(2))).isTrue();
+            application.start();
+            assertThat(awaitCleanupThread(true, Duration.ofSeconds(2))).isTrue();
+        } finally {
+            application.stop();
+        }
+        assertThat(awaitCleanupThread(false, Duration.ofSeconds(2))).isTrue();
+    }
+
+    @Test
+    void failedStartDoesNotLeaveAWhowasCleanupThread() throws Exception {
+        try (ServerSocket occupied = new ServerSocket(0, 50, InetAddress.getLoopbackAddress())) {
+            Path config =
+                    Files.writeString(
+                            dir.resolve("occupied.yaml"),
+                            "serverName: test.jircd.local\nlisteners:\n  - port: "
+                                    + occupied.getLocalPort()
+                                    + "\n    bindAddress: 127.0.0.1\n    tls: false\n");
+            JircdServerApplication application = new JircdServerApplication(config);
+            assertThatThrownBy(application::start).isInstanceOf(IOException.class);
+
+            assertThat(awaitCleanupThread(false, Duration.ofMillis(100))).isTrue();
+        }
+    }
+
+    @Test
+    void shutdownStopsTheWhowasCleanupThread() throws Exception {
+        JircdServerApplication application = application();
+        application.start();
+        try {
+            assertThat(awaitCleanupThread(true, Duration.ofSeconds(2))).isTrue();
+            application.shutdown("test shutdown", Duration.ofSeconds(2));
+            assertThat(awaitCleanupThread(false, Duration.ofSeconds(2))).isTrue();
+        } finally {
+            application.stop();
+        }
+    }
 
     @Test
     void aSlowStartDoesNotPushShutdownPastItsBudget() throws Exception {
@@ -96,6 +146,22 @@ class JircdServerApplicationShutdownTest {
         return new JircdServerApplication(config);
     }
 
+    private static boolean awaitCleanupThread(boolean expected, Duration timeout)
+            throws InterruptedException {
+        long deadline = System.nanoTime() + timeout.toNanos();
+        while (hasCleanupThread() != expected && deadline - System.nanoTime() > 0) {
+            LockSupport.parkNanos(TimeUnit.MILLISECONDS.toNanos(5));
+            if (Thread.interrupted()) throw new InterruptedException();
+        }
+        return hasCleanupThread() == expected;
+    }
+
+    private static boolean hasCleanupThread() {
+        return Thread.getAllStackTraces().keySet().stream()
+                .anyMatch(thread ->
+                        thread.isAlive() && thread.getName().equals("jircd-whowas-cleanup"));
+    }
+
     /**
      * Runs start() until it reaches {@code pauseAt}, lets a shutdown with a short budget finish
      * meanwhile, then lets start() go on. Returns the application once start() has returned.
@@ -147,9 +213,13 @@ class JircdServerApplicationShutdownTest {
     void aStartPausedBeforeOpeningListenersClosesThemOnceShutdownHasBegun() throws Exception {
         JircdServerApplication application =
                 startPausedAcrossAShutdown(JircdServerApplication.StartPhase.ACCEPTING);
-
-        assertThat(application.connectionHandlerForTesting().isAccepting()).isFalse();
-        assertThat(application.ownedListenerCountForTesting()).isZero();
+        try {
+            assertThat(application.connectionHandlerForTesting().isAccepting()).isFalse();
+            assertThat(application.ownedListenerCountForTesting()).isZero();
+            assertThat(awaitCleanupThread(false, Duration.ofMillis(100))).isTrue();
+        } finally {
+            application.stop();
+        }
     }
 
     @Test
@@ -169,7 +239,7 @@ class JircdServerApplicationShutdownTest {
         application
                 .ownedListenersForTesting()
                 .add(() -> {
-                    if (attempts[0]++ == 0) throw new java.io.IOException("port stuck");
+                    if (attempts[0]++ == 0) throw new IOException("port stuck");
                 });
         try (LogCapture logs = new LogCapture(JircdServerApplication.class)) {
             application.shutdown("bye", Duration.ofSeconds(2));
@@ -192,7 +262,7 @@ class JircdServerApplicationShutdownTest {
         application
                 .ownedListenersForTesting()
                 .add(() -> {
-                    if (attempts[0]++ == 0) throw new java.io.IOException("port stuck");
+                    if (attempts[0]++ == 0) throw new IOException("port stuck");
                 });
         try (LogCapture logs = new LogCapture(JircdServerApplication.class)) {
             // A budget of 1 ns: its deadline has passed by the time shutdown() returns, and an

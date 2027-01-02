@@ -20,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.concurrent.atomic.AtomicLong;
 import net.jircd.core.session.ClientSession;
 import net.jircd.core.session.RateLimitBucket;
 import net.jircd.core.session.SessionWriter;
@@ -30,6 +31,28 @@ import net.jircd.protocol.MessageParser;
 import org.junit.jupiter.api.Test;
 
 class WhowasCommandHandlerAddressPairTest {
+
+    @Test
+    void expiredRecordUsesUnknownNicknameReply() throws Exception {
+        AtomicLong now = new AtomicLong(0);
+        WhowasHistory history = new WhowasHistory(() -> 10, () -> 60, now::get);
+        history.add(new WhowasEntry("carol", "carol", "host", "host", "Carol", Instant.EPOCH));
+        now.set(60_000_000_000L);
+        ClientSession requester =
+                new ClientSession("requester", "127.0.0.1", RateLimitBucket.withDefaults());
+        requester.setNickname("requester");
+        ByteArrayOutputStream output = new ByteArrayOutputStream();
+        requester.attachWriter(new SessionWriter(requester, output, TagRenderer.NONE));
+
+        new WhowasCommandHandler(history, () -> "irc.example")
+                .handle(requester, MessageParser.parse("WHOWAS carol"));
+        requester.writer().close();
+
+        assertThat(output.toString(StandardCharsets.UTF_8).lines())
+                .containsExactly(
+                        ":irc.example 406 requester carol :There was no such nickname",
+                        ":irc.example 369 requester carol :End of WHOWAS");
+    }
 
     @Test
     void each314IsImmediatelyFollowedByTheMatchingRealAddress378() throws Exception {

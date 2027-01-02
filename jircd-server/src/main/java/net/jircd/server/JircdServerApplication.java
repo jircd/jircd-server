@@ -33,6 +33,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.locks.ReentrantLock;
 import java.util.function.Consumer;
+import java.util.function.LongSupplier;
 import net.jircd.core.capability.CapabilityNegotiator;
 import net.jircd.core.config.ConfigurationException;
 import net.jircd.core.config.ConfigurationLoader;
@@ -47,6 +48,7 @@ import net.jircd.core.session.DisconnectCleanup;
 import net.jircd.core.session.NicknameRegistry;
 import net.jircd.core.session.PlaintextListener;
 import net.jircd.core.session.TlsListener;
+import net.jircd.core.session.WhowasCleanup;
 import net.jircd.core.session.WhowasHistory;
 import net.jircd.core.session.command.AwayCommandHandler;
 import net.jircd.core.session.command.CapCommandHandler;
@@ -87,6 +89,7 @@ public final class JircdServerApplication {
     private final ChannelRegistry channelRegistry = new ChannelRegistry();
     private final ExtensionRegistry extensionRegistry = new ExtensionRegistry();
     private final WhowasHistory whowasHistory;
+    private final WhowasCleanup whowasCleanup;
     private final DisconnectCleanup disconnectCleanup;
     private final ConnectionHandler connectionHandler;
     private final Instant startedAt = Instant.now();
@@ -173,6 +176,18 @@ public final class JircdServerApplication {
                 JircdServerApplication::applyLogging);
     }
 
+    /** Test seam for the monotonic clock used by WHOWAS history. */
+    JircdServerApplication(Path configPath, LongSupplier nanoTime)
+            throws ConfigurationException, IOException {
+        this(
+                new ConfigurationSource(configPath, ConfigurationSource.WhenAbsent.REFUSE),
+                Overrides.NONE,
+                socket -> {},
+                ConnectionHandler.DEFAULT_REJECTION_DEADLINE,
+                JircdServerApplication::applyLogging,
+                nanoTime);
+    }
+
     /** Test-only deadline override, kept separate from the administrator configuration. */
     JircdServerApplication(
             Path configPath, Consumer<Socket> acceptedSocketCustomizer, Duration rejectionDeadline)
@@ -205,6 +220,23 @@ public final class JircdServerApplication {
             Consumer<Socket> acceptedSocketCustomizer,
             Duration rejectionDeadline,
             Consumer<ServerConfiguration.Logging> loggingSink)
+            throws ConfigurationException, IOException {
+        this(
+                source,
+                overrides,
+                acceptedSocketCustomizer,
+                rejectionDeadline,
+                loggingSink,
+                System::nanoTime);
+    }
+
+    private JircdServerApplication(
+            ConfigurationSource source,
+            Overrides overrides,
+            Consumer<Socket> acceptedSocketCustomizer,
+            Duration rejectionDeadline,
+            Consumer<ServerConfiguration.Logging> loggingSink,
+            LongSupplier nanoTime)
             throws ConfigurationException, IOException {
         this.loggingSink = loggingSink;
         extensionRegistry.discover(Thread.currentThread().getContextClassLoader());
@@ -242,7 +274,12 @@ public final class JircdServerApplication {
         reloader.addReloadListener(applied -> applyCurrentLogging());
         // After the logging listener, so the warning reaches the destinations just configured.
         reloader.addReloadListener(applied -> warnIfNoFile());
-        this.whowasHistory = new WhowasHistory(() -> reloader.current().whowasHistorySize());
+        this.whowasHistory =
+                new WhowasHistory(
+                        () -> reloader.current().whowasHistorySize(),
+                        () -> reloader.current().whowasMaxAgeSeconds(),
+                        nanoTime);
+        this.whowasCleanup = new WhowasCleanup(whowasHistory);
         this.disconnectCleanup =
                 new DisconnectCleanup(
                         nicknameRegistry,
@@ -545,6 +582,7 @@ public final class JircdServerApplication {
                 openDefaultPort = plaintextListener.boundPort();
             }
             warnIfNoFile();
+            startWhowasCleanup();
         }
     }
 
@@ -590,6 +628,18 @@ public final class JircdServerApplication {
     /** Test seam: the port of the listener opened when none is configured, instead of 6667. */
     void useDefaultListenerPortForTesting(int port) {
         defaultListenerPort = port;
+    }
+
+    private synchronized void startWhowasCleanup() {
+        if (!shuttingDown.get()) whowasCleanup.start();
+    }
+
+    private synchronized void stopWhowasCleanup() {
+        whowasCleanup.close();
+    }
+
+    WhowasHistory whowasHistoryForTesting() {
+        return whowasHistory;
     }
 
     /** Test seam: how many listeners this application currently owns (open). */
@@ -670,6 +720,7 @@ public final class JircdServerApplication {
         if (!shuttingDown.compareAndSet(false, true)) {
             return 0;
         }
+        stopWhowasCleanup();
         // The budget runs from the signal, not from when the lifecycle lock is free: a start() that
         // is slow must not push the shutdown past what the container runtime will wait for.
         long deadline = System.nanoTime() + budget.toNanos();
@@ -766,6 +817,7 @@ public final class JircdServerApplication {
     }
 
     private void stopLocked() throws IOException {
+        stopWhowasCleanup();
         long deadline = System.nanoTime() + Duration.ofSeconds(30).toNanos();
         connectionHandler.stopAccepting();
         openDefaultPort = NOT_OPEN;

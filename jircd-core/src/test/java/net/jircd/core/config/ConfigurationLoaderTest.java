@@ -34,8 +34,39 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class ConfigurationLoaderTest {
+
+    @Test
+    void whowasAgeDefaultsAndAcceptsTheConfiguredBounds() throws Exception {
+        assertThat(load("").whowasMaxAgeSeconds())
+                .isEqualTo(ServerConfiguration.DEFAULT_WHOWAS_MAX_AGE_SECONDS);
+        assertThat(load("whowasMaxAgeSeconds: 60").whowasMaxAgeSeconds()).isEqualTo(60);
+        assertThat(load("whowasMaxAgeSeconds: 604800").whowasMaxAgeSeconds()).isEqualTo(604800);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"59", "604801", "true", "wrong"})
+    void whowasAgeRejectsOutOfRangeAndWrongTypes(String value) {
+        assertThatThrownBy(() -> load("whowasMaxAgeSeconds: " + value))
+                .isInstanceOf(ConfigurationException.class);
+    }
+
+    @Test
+    void whowasAgeReloadAppliesValidValuesAndKeepsCurrentValueAfterRejection() throws Exception {
+        Path file = directory.resolve("whowas-age.yaml");
+        Files.writeString(file, "whowasMaxAgeSeconds: 60\n");
+        ConfigurationLoader loader = loader();
+        var initial = loader.load(file);
+        var reloader = new ConfigurationReloader(file, loader, new ExtensionRegistry(), initial);
+
+        Files.writeString(file, "whowasMaxAgeSeconds: 120\n");
+        assertThat(reloader.reload().whowasMaxAgeSeconds()).isEqualTo(120);
+        Files.writeString(file, "whowasMaxAgeSeconds: 59\n");
+        assertThatThrownBy(reloader::reload).isInstanceOf(ConfigurationException.class);
+        assertThat(reloader.current().whowasMaxAgeSeconds()).isEqualTo(120);
+    }
 
     @TempDir Path directory;
 

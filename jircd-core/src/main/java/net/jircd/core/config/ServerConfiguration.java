@@ -54,6 +54,7 @@ public record ServerConfiguration(
         int operLockoutSeconds,
         boolean operRequireTls,
         int whowasHistorySize,
+        int whowasMaxAgeSeconds,
         int keepAliveFrequencySeconds,
         int sendqLimitBytes,
         int maxConnections,
@@ -66,6 +67,66 @@ public record ServerConfiguration(
         String adminLocation,
         String adminEmail,
         Logging logging) {
+
+    /** Retains the pre-age-limit constructor for source compatibility. */
+    public ServerConfiguration(
+            Map<String, Boolean> capabilityStates,
+            Map<String, Boolean> serverExtensionStates,
+            List<Listener> listeners,
+            RateLimit rateLimit,
+            List<AdministratorCredential> administratorCredentials,
+            String serverName,
+            int nicknameMaxLength,
+            int channelNameMaxLength,
+            int topicMaxLength,
+            boolean whoMaskEnabled,
+            int maxModesPerCommand,
+            int operFailureThreshold,
+            int operLockoutSeconds,
+            boolean operRequireTls,
+            int whowasHistorySize,
+            int keepAliveFrequencySeconds,
+            int sendqLimitBytes,
+            int maxConnections,
+            int maxConnectionsPerIp,
+            int ipv6ConnectionLimitPrefix,
+            List<ConnectionLimitPolicy.AddressOverride> connectionLimitOverrides,
+            int registrationTimeoutSeconds,
+            String motdPath,
+            String adminName,
+            String adminLocation,
+            String adminEmail,
+            Logging logging) {
+        this(
+                capabilityStates,
+                serverExtensionStates,
+                listeners,
+                rateLimit,
+                administratorCredentials,
+                serverName,
+                nicknameMaxLength,
+                channelNameMaxLength,
+                topicMaxLength,
+                whoMaskEnabled,
+                maxModesPerCommand,
+                operFailureThreshold,
+                operLockoutSeconds,
+                operRequireTls,
+                whowasHistorySize,
+                DEFAULT_WHOWAS_MAX_AGE_SECONDS,
+                keepAliveFrequencySeconds,
+                sendqLimitBytes,
+                maxConnections,
+                maxConnectionsPerIp,
+                ipv6ConnectionLimitPrefix,
+                connectionLimitOverrides,
+                registrationTimeoutSeconds,
+                motdPath,
+                adminName,
+                adminLocation,
+                adminEmail,
+                logging);
+    }
 
     public ServerConfiguration {
         // Not Map.copyOf: startup enables providers in the maps' entry order.
@@ -260,6 +321,13 @@ public record ServerConfiguration(
     public static final int DEFAULT_WHOWAS_HISTORY_SIZE = 100;
 
     public static final int WHOWAS_HISTORY_SIZE_CEILING = 10_000;
+
+    /** Default retention for disconnected users' WHOWAS records, in seconds (six hours). */
+    public static final int DEFAULT_WHOWAS_MAX_AGE_SECONDS = 21_600;
+
+    public static final int WHOWAS_MAX_AGE_SECONDS_FLOOR = 60;
+
+    public static final int WHOWAS_MAX_AGE_SECONDS_CEILING = 604_800;
 
     /**
      * The server-initiated keep-alive's idle interval (009-connection-monitoring-log) — how long a
