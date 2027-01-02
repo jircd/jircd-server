@@ -197,6 +197,16 @@ tag-only message, independent of every other story in this spec.
 
 ## Requirements *(mandatory)*
 
+### Clarification (2027-01-01): WHOWAS retention
+
+WHOWAS records are removed after `whowasMaxAgeSeconds`, which defaults to 21,600 seconds
+(six hours) and accepts values from 60 through 604,800 seconds (seven days). The age uses a
+monotonic clock and is independent of the wall-clock disconnect timestamp. WHOWAS omits expired
+records immediately, and a server-wide cleanup runs every 30 seconds to remove them from memory. The
+setting is live-reloadable for records still retained; increasing it cannot restore deleted
+records. `whowasHistorySize` remains an independent global capacity bound. A reused nickname does
+not affect older records.
+
 ### Functional Requirements
 
 **Server Information Queries**

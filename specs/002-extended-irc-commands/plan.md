@@ -31,10 +31,10 @@ is a small in-memory bounded ring buffer (`WhowasHistory`) for `WHOWAS` — see 
 `MessageCommandHandler`'s target-resolution logic) or JDK standard library only
 (`java.util.ArrayDeque` for `WhowasHistory`, research.md "WHOWAS bounded history store").
 
-**Storage**: N/A — in-memory only, matching `001-ircv3-server`'s scope. `WhowasHistory` is a
-bounded, capacity-limited in-memory structure (default 100 entries,
-`ServerConfiguration.whowasHistorySize`), not persistent storage; a server restart clears it,
-the same as every other piece of this server's live state.
+**Storage**: N/A — in-memory only, matching `001-ircv3-server`'s scope. `WhowasHistory` is
+bounded by both a capacity limit (default 100 entries) and an age limit (default six hours),
+configured by `whowasHistorySize` and `whowasMaxAgeSeconds`; it is not persistent storage, and a
+server restart clears it.
 
 **Testing**: JUnit 5 (Jupiter) + AssertJ for unit tests; protocol-level integration tests
 over real TCP sockets against a running server instance, identical approach to
@@ -65,7 +65,8 @@ session's earlier work on `ConnectionHandler` (research.md "KILL disconnect path
 
 **Scale/Scope**: 7 commands, 23 functional requirements (FR-001 through FR-023), 5 user
 stories, 1 new entity (`WhowasHistory`/`WhowasEntry`), 1 new field on an existing entity
-(`ClientSession.awayReason`), 1 new configuration key (`whowasHistorySize`).
+(`ClientSession.awayReason`), 2 new configuration keys (`whowasHistorySize` and
+`whowasMaxAgeSeconds`).
 
 ## Constitution Check
 

@@ -105,6 +105,10 @@ whose Full Numeric Catalog already reserves every numeric this feature claims (`
 |---|---|---|---|---|
 | `WHOWAS [nickname] [count]` | C→S | `REGISTERED` session | Returns the most recently retained `WhowasEntry` values for `<nickname>`, most recent first, if any (data-model.md `WhowasHistory`) — up to `[count]` of them when `[count]` is a positive number; every retained one when `[count]` is omitted, zero, negative, or non-numeric (006-complete-core-protocol FR-014/FR-015) | `314 RPL_WHOWASUSER` once per returned entry, then `369 RPL_ENDOFWHOWAS` on a match; `406 ERR_WASNOSUCHNICK`, then `369 RPL_ENDOFWHOWAS`, if no history exists for `<nickname>`; `431 ERR_NONICKNAMEGIVEN` if `<nickname>` is omitted entirely (003-irctest-conformance-fixes FR-005 — the same reply shape `NICK` already uses for a bare `NICK`, replacing the previously-generic `461 ERR_NEEDMOREPARAMS`) |
 
+Expired records are treated as absent: a `WHOWAS` request returns the same `406` and `369`
+sequence as an unknown nickname when no unexpired record matches. By default records older than
+six hours are expired (`whowasMaxAgeSeconds`).
+
 **Contract notes**:
 - `369 RPL_ENDOFWHOWAS` always closes the response, on both the success and no-history
   paths — the same "always send a defined completion signal" pattern `LIST`'s `323

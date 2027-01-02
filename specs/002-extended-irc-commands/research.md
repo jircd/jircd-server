@@ -35,7 +35,9 @@ disconnections across all nicknames combined, most-recent-first per nickname loo
 linear scan. Default capacity: 100 entries, administrator-configurable
 (`ServerConfiguration.whowasHistorySize`) the same way `ServerConfiguration` already exposes
 other bounded-resource knobs (`nicknameMaxLength`, `topicMaxLength`, the channel ban list's
-existing fixed cap).
+existing fixed cap). A six-hour default monotonic age limit is independently configurable via
+`whowasMaxAgeSeconds`; expired entries are filtered from lookups immediately and periodically
+removed from the deque.
 
 **Rationale**: Write volume is inherently low — one entry per disconnection, never more than
 once per session's lifetime, across at most ~1,000 concurrent connections
