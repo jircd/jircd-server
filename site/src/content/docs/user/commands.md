@@ -38,11 +38,13 @@ Commands are sent as IRC lines. Parameters in angle brackets are placeholders; a
 | `USERHOST` | Request user/host status for nicknames (`RPL_USERHOST` 302). |
 | `VERSION` | Request server version (`RPL_VERSION` 351). |
 | `WHO` | Search users (`RPL_WHOREPLY` 352, `RPL_ENDOFWHO` 315). |
-| `WHOIS` | Request information about a user (replies 311–319 as applicable). |
-| `WHOWAS` | Request remembered information about a former nickname (`RPL_WHOWASUSER` 314, `RPL_ENDOFWHOWAS` 369). |
+| `WHOIS` | Request information about a user (replies 311–319 as applicable; an authorized self or operator lookup may also get `RPL_WHOISHOST` 378). |
+| `WHOWAS` | Request remembered information about a former nickname (`RPL_WHOWASUSER` 314, `RPL_ENDOFWHOWAS` 369; an operator may also get `RPL_WHOISHOST` 378 per entry). |
 | `MODE` | Inspect or change user and channel modes. See [Channel modes](channel-modes.md). |
 | `MOTD` | Request the message of the day (`RPL_MOTD` 372, `RPL_ENDOFMOTD` 376; `ERR_NOMOTD` 422 if unset). |
 
 The optional `admin` server extension adds `OPER`, `EXTENSION`, `REHASH`, `WHOHOST`, `SAJOIN`, `SAMODE`, `KILL`, and `WALLOPS`. These administrative commands require the extension and, where applicable, operator authorization. The optional `message-tags` capability adds `TAGMSG`.
 
 Errors use standard numeric replies, including `ERR_NOSUCHNICK` (401), `ERR_NOSUCHCHANNEL` (403), `ERR_NOTREGISTERED` (451), `ERR_NEEDMOREPARAMS` (461), and `ERR_UNKNOWNCOMMAND` (421). Consult the relevant command's response when diagnosing a rejected request.
+
+`WHOIS`, `WHOWAS`, `WHO`, and `USERHOST` show the presented hostname in their normal identity fields. With `cloak` enabled, that value is cloaked; with it disabled, it is the real address and everyone sees it. A self WHOIS or an operator lookup gets a separate `378` line only when the real and presented values differ. WHOWAS keeps the value shown when the user disconnected, so a record made with `cloak` disabled still shows the real address in `314` even if `cloak` is enabled later. Dropping administrator status with `/mode NICK -o` stops operator-only `378` lines; self WHOIS can still get one when the values differ.

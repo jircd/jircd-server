@@ -71,11 +71,10 @@
   "account module" reference (Story 3's distinct, still-undesigned future
   subsystem) were deliberately left as-is.
 - Added mandatory User Story 7 (WHOIS-equivalent user lookup, priority
-  P2) with FR-037/FR-038 and SC-010: self-lookup and administrator
-  lookup always return the real hostname/IP; a non-administrator looking
-  up a *different* client only ever gets the presented (cloak-affected)
-  value, reusing FR-030/031/032/033's existing display-vs-real model
-  rather than introducing a new one.
+  P2) with FR-037/FR-038 and SC-010: ordinary lookup fields use the
+  presented hostname, while authorized self/operator `WHOIS` and operator
+  `WHOWAS` receive a separate `378` real-address line when values differ.
+  `WHO` and `USERHOST` always use the presented value.
 - Closed a completeness gap: `PING`/`PONG` connection keep-alive was
   already claimed as "Implemented" in the wire-protocol contract's Full
   Command Catalog, but no functional requirement, contract detail, or

@@ -1389,7 +1389,7 @@ project-specific invention. `WHOIS` (FR-037) additionally surfaces
 `313 RPL_WHOISOPERATOR` when the target holds it — visible to any
 querying client, not gated by administrator privilege or self-lookup,
 since operator status is public information on real IRC networks (unlike
-the real-hostname resolution FR-038 defines, which is exactly the kind
+the real-address line FR-038 defines, which is exactly the kind
 of information that IS gated).
 
 **Rationale**: This is the direct implementation of the requirement that
@@ -1475,9 +1475,8 @@ against nicknames (case-insensitively, the same rfc1459 casemapping
 nickname; no argument at all matches every currently-connected user.
 Real RFC 2812 `WHO` masks can also match host/server/real-name fields —
 this release's mask matching is deliberately narrower, nickname only
-(see Alternatives). Each match produces one `352 RPL_WHOREPLY`,
-reusing FR-038's real-vs-presented hostname resolution verbatim (the
-same computation `WHOIS`/`WHOHOST` already share) and `ChannelMode`'s
+(see Alternatives). Each match produces one `352 RPL_WHOREPLY` with the target's presented
+hostname (the same value shown in message hostmasks) and `ChannelMode`'s
 existing `@`/`+` operator/voice prefix convention (FR-045/FR-046) when
 the query is channel-scoped, plus a `*` marker if the target holds the
 `operator` user mode (mirroring `313 RPL_WHOISOPERATOR`'s visibility —
@@ -1919,14 +1918,12 @@ extension point (data-model.md's `Extension.extensionPoint`), so the
 "Extension system" decision's ownership rule — at most one enabled
 extension per extension point — already prevents a second, competing
 cloaking extension from being enabled at the same time without inventing a
-cloak-specific conflict rule. Administrative hostname lookups (FR-032,
-via `WHOHOST`) and `WHOIS`'s self-lookup/administrator cases (FR-037/
-FR-038) always read `jircd-core`'s stored real value directly, bypassing
-the cloak extension entirely; `WHOIS`'s non-administrator-looking-up-
-someone-else case instead calls the exact same display-value lookup
-message hostmasks use (`UserIdentity.presentedForm`, data-model.md) —
-one resolution function, three call sites (`presentedForm`, `WHOHOST`,
-`WHOIS`), not three independent implementations that could drift apart.
+cloak-specific conflict rule. `WHOHOST` reads `jircd-core`'s stored real value directly. Ordinary
+`WHOIS`, `WHOWAS`, `WHO`, and `USERHOST` fields use the same display-value
+lookup as message hostmasks (`UserIdentity.presentedForm`, data-model.md).
+Authorized `WHOIS`/`WHOWAS` requesters receive the stored real value on a
+separate `378 RPL_WHOISHOST` line when it differs; `WHOIS` samples the
+presented value once per reply and `WHOWAS` uses its disconnect snapshot.
 
 The display value is `user-` followed by the first eight bytes of
 HMAC-SHA256 over the real hostname/IP, encoded as lowercase hexadecimal. The

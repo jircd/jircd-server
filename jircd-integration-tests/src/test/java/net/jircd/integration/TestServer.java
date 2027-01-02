@@ -118,9 +118,10 @@ public final class TestServer implements AutoCloseable {
     }
 
     /**
-     * Waits until a departed client's nickname is free again. Disconnect cleanup releases it only
-     * after recording the WHOWAS entry, so the entry is there once this returns. Call it only for a
-     * nickname the client was confirmed to hold, or it can return before the departure.
+     * Waits until a departed client's nickname is free again. On a successful cleanup, the WHOWAS
+     * snapshot is recorded before the nickname is released. If departure fails, cleanup still
+     * releases the nickname; WHOWAS tests must assert the expected 314 reply as well. Call this
+     * only for a nickname the client was confirmed to hold, or it can return before the departure.
      */
     void awaitNicknameReleased(String nickname) throws InterruptedException {
         assertThat(

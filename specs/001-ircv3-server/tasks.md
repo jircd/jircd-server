@@ -361,8 +361,8 @@ independently.
 **Goal**: A registered client can look up nickname/ident/hostname/real-name
 information about themselves or another connected user (`WHOIS`), and
 can search for users by channel, exact nickname, or wildcard mask
-(`WHO`) — with the returned hostname/IP following FR-038's three-tier
-visibility rule in both, and `WHO`'s search forms respecting `invisible`
+(`WHO`) — with ordinary identity fields using the target's presented value
+as FR-038 requires, and `WHO`'s search forms respecting `invisible`
 (FR-044/FR-061).
 
 **Independent Test**: Look up your own information and confirm it's
@@ -375,9 +375,9 @@ confirm it matches `NAMES` exactly (quickstart.md Story 7).
 
 > **Write these tests FIRST, ensure they FAIL before implementation.**
 
-- [X] T143 [P] [US7] Integration test: a client performs a self-lookup (no target) and receives its own real hostname/IP, even while the `cloak` extension is currently obscuring it from other clients (FR-038 case 1) in `jircd-integration-tests/src/test/java/net/jircd/integration/Story7SelfLookupTest.java`
-- [X] T144 [P] [US7] Integration test: a privileged session looks up a *different* connected client and receives that client's real hostname/IP, consistent with `WHOHOST` (FR-038 case 2) in `jircd-integration-tests/src/test/java/net/jircd/integration/Story7AdminLookupTest.java`
-- [X] T145 [P] [US7] Integration test: a non-privileged session looks up a *different* connected client and receives only that client's presented hostname (the same value its message hostmask shows) — never the real value, whether or not `cloak` is enabled (FR-038 case 3, SC-010) in `jircd-integration-tests/src/test/java/net/jircd/integration/CloakPresentationTest.java`
+- [X] T143 [P] [US7] Integration test: a client performs a self-lookup (no target) and receives its presented hostname in `311`; an authorized `378` provides its real hostname/IP when the values differ (FR-038 case 1) in `jircd-integration-tests/src/test/java/net/jircd/integration/WhoisSelfLookupTest.java`
+- [X] T144 [P] [US7] Integration test: a privileged session looks up a *different* connected client and receives that client's presented hostname in `311` and an authorized `378` with the real hostname/IP when the values differ, consistent with `WHOHOST` (FR-038 case 2) in `jircd-integration-tests/src/test/java/net/jircd/integration/WhoisAdministratorLookupTest.java`
+- [X] T145 [P] [US7] Integration test: a non-privileged session looking up a *different* connected client receives the presented hostname in ordinary fields and no `378`; when `cloak` is disabled, that presented hostname is the real value (FR-038 case 3, SC-010) in `jircd-integration-tests/src/test/java/net/jircd/integration/CloakPresentationTest.java`
 - [X] T146 [P] [US7] Integration test: a lookup for a nickname that isn't connected returns `401 ERR_NOSUCHNICK`, no user data (FR-037) in `jircd-integration-tests/src/test/java/net/jircd/integration/Story7NoSuchNickTest.java`
 - [X] T147 [P] [US7] Integration test: `WHO #channel` from a non-member returns the identical membership `NAMES #channel` would (one `352 RPL_WHOREPLY` per member, including any `invisible` member, then `315 RPL_ENDOFWHO`) — invisibility never filters this form (FR-061); `WHO` on a private/secret channel from a non-member/non-administrator returns `403 ERR_NOSUCHCHANNEL`, the identical response `TOPIC`/`NAMES` give (FR-047) in `jircd-integration-tests/src/test/java/net/jircd/integration/Story7WhoChannelTest.java`
 - [X] T148 [P] [US7] Integration test: a requester sharing no channel with an `invisible`-set client gets zero matches for `WHO <thatNickname>` (exact) and `WHO <prefix>*` (mask) — both close with bare `315 RPL_ENDOFWHO`, not an error; the same requester, after joining a channel the invisible client is also in, repeats both queries and now gets a `352` match; separately, an administrator gets a match without sharing any channel; a bare `WHO` (no argument) similarly excludes the invisible client for a non-sharing, non-privileged requester (FR-044, FR-061) in `jircd-integration-tests/src/test/java/net/jircd/integration/Story7WhoInvisibleTest.java`

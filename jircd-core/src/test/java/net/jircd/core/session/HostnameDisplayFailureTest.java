@@ -41,6 +41,7 @@ import net.jircd.core.extension.capability.EventKind;
 import net.jircd.core.session.command.JoinCommandHandler;
 import net.jircd.core.session.command.KickCommandHandler;
 import net.jircd.core.session.command.MessageCommandHandler;
+import net.jircd.core.session.command.WhoisCommandHandler;
 import net.jircd.protocol.MalformedMessageException;
 import net.jircd.protocol.MessageParser;
 import org.junit.jupiter.api.AfterEach;
@@ -102,6 +103,7 @@ class HostnameDisplayFailureTest {
                         }),
                 failure("null", () -> null),
                 failure("empty", () -> ""),
+                failure("leading colon", () -> "::1"),
                 failure("space", () -> "two words"),
                 failure("line break", () -> "a\r\nQUIT"),
                 failure("control character", () -> "a\u0001b"));
@@ -127,6 +129,26 @@ class HostnameDisplayFailureTest {
     void aWorkingDisplayResolves() {
         assertThat(PresentedIdentity.resolvedForm(joiner, extensions))
                 .contains("joiner!joiner@cloaked.example");
+    }
+
+    @Test
+    void whoisKeepsThe311FieldsSeparateWhenDisplayStartsWithAColon()
+            throws MalformedMessageException {
+        cloak.behaviour.set(() -> "::1");
+        owner.setRealname("Owner Real Name");
+
+        new WhoisCommandHandler(nicknames, extensions, () -> "irc.example")
+                .handle(owner, MessageParser.parse("WHOIS owner"));
+
+        String whoisUser =
+                ownerText()
+                        .lines()
+                        .filter(line -> line.contains(" 311 "))
+                        .findFirst()
+                        .orElseThrow();
+        var parsed = MessageParser.parse(whoisUser);
+        assertThat(parsed.params())
+                .containsExactly("owner", "owner", "owner", PLACEHOLDER, "*", "Owner Real Name");
     }
 
     @Test

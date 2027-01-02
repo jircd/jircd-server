@@ -20,7 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
 
-class Story7SelfLookupTest {
+class WhoisSelfLookupTest {
 
     @Test
     void selfLookupReturnsRealHostnameEvenWhileCloakObscuresItFromOthers() throws Exception {
@@ -30,9 +30,21 @@ class Story7SelfLookupTest {
             alice.registerAndAwaitWelcome("alice", "alice");
 
             alice.send("WHOIS alice");
-            String whoisUser = alice.readUntil("311", Duration.ofSeconds(5));
-            assertThat(whoisUser).contains("311").doesNotContain("user-");
-            alice.readUntil("318", Duration.ofSeconds(5));
+            var replies = alice.readThroughPong(Duration.ofSeconds(5));
+            String whoisUser =
+                    replies.stream()
+                            .filter(line -> line.contains(" 311 "))
+                            .findFirst()
+                            .orElseThrow();
+            String whoisHost =
+                    replies.stream()
+                            .filter(line -> line.contains(" 378 "))
+                            .findFirst()
+                            .orElseThrow();
+            assertThat(whoisUser).contains("user-").doesNotContain("127.0.0.1");
+            assertThat(whoisHost).contains(" 378 alice alice :is connecting from 127.0.0.1");
+            assertThat(replies).anySatisfy(line -> assertThat(line).contains(" 318 "));
+            assertThat(replies.indexOf(whoisHost)).isEqualTo(replies.indexOf(whoisUser) + 1);
         }
     }
 
@@ -44,8 +56,14 @@ class Story7SelfLookupTest {
             alice.registerAndAwaitWelcome("alice", "alice");
 
             alice.send("WHOIS");
-            String whoisUser = alice.readUntil("311", Duration.ofSeconds(5));
-            assertThat(whoisUser).contains("alice").doesNotContain("user-");
+            var replies = alice.readThroughPong(Duration.ofSeconds(5));
+            assertThat(replies)
+                    .anySatisfy(line ->
+                            assertThat(line).contains(" 311 alice alice ").contains("user-"));
+            assertThat(replies)
+                    .anySatisfy(line ->
+                            assertThat(line)
+                                    .contains(" 378 alice alice :is connecting from 127.0.0.1"));
         }
     }
 }

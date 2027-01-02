@@ -37,6 +37,11 @@ public final class HostmaskReplyBudget {
     private static final int U = ServerConfiguration.IDENT_MAX_BYTES;
     private static final int H = ServerConfiguration.PRESENTED_HOST_MAX_BYTES;
 
+    /**
+     * Maximum textual length of an IPv6 address and numeric scope id from {@code getHostAddress()}.
+     */
+    private static final int REAL_ADDRESS_MAX_BYTES = 50;
+
     /** Epoch seconds are 10 digits until the year 2286. */
     private static final int TIMESTAMP_BYTES = 10;
 
@@ -71,6 +76,8 @@ public final class HostmaskReplyBudget {
         worst.put("333 (TOPICWHOTIME)", s + n + c + hostmask + TIMESTAMP_BYTES + 9 + 2);
         // ":S 311 N nick user host * :" + CRLF; 314 (WHOWAS) has the same shape
         worst.put("311/314 (WHOIS/WHOWAS)", s + 2 * n + U + H + 15);
+        // ":S 378 N nick :was connecting from address" + CRLF (20-byte phrase is the longer form)
+        worst.put("378 (WHOIS/WHOWAS real address)", s + 2 * n + REAL_ADDRESS_MAX_BYTES + 31);
         // ":S 302 N nick*=+user@host" + CRLF, one entry; a single word takes no trailing colon
         worst.put("302 (USERHOST)", s + 2 * n + U + H + 13);
         // ":nick!user@host INVITE N C" + CRLF, the longest S-free prefix line

@@ -19,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.file.Files;
 import java.time.Duration;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class CloakPresentationTest {
@@ -32,7 +33,11 @@ class CloakPresentationTest {
             alice.registerAndAwaitWelcome("alice", "alice");
             bob.registerAndAwaitWelcome("bob", "bob");
 
-            assertThat(whoisHost(alice, "bob")).matches("user-[0-9a-f]{16}");
+            var replies = whoisReplies(alice, "bob");
+            assertThat(hostFrom311(replies)).matches("user-[0-9a-f]{16}");
+            assertThat(replies).noneMatch(line -> line.contains(" 378 "));
+            assertThat(replies).anyMatch(line -> line.contains(" 318 "));
+            assertThat(replies).noneMatch(line -> line.contains("127.0.0.1"));
         }
     }
 
@@ -45,7 +50,31 @@ class CloakPresentationTest {
             alice.registerAndAwaitWelcome("alice", "alice");
             bob.registerAndAwaitWelcome("bob", "bob");
 
-            assertThat(whoisHost(alice, "bob")).isEqualTo("127.0.0.1");
+            var replies = whoisReplies(alice, "bob");
+            assertThat(hostFrom311(replies)).isEqualTo("127.0.0.1");
+            assertThat(replies).noneMatch(line -> line.contains(" 378 "));
+        }
+    }
+
+    @Test
+    void selfAndOperatorWhoisAndOperatorWhowasOmitDuplicateRealAddressLinesWithoutCloak()
+            throws Exception {
+        try (TestServer server = TestServer.start(TestServer.adminEnabledYaml());
+                RawIrcClient root = RawIrcClient.connectPlaintext(server.plaintextPort());
+                RawIrcClient bob = RawIrcClient.connectPlaintext(server.plaintextPort())) {
+            root.registerAndAwaitWelcome("root", "root");
+            root.send("OPER " + TestServer.ADMIN_USERNAME + " :" + TestServer.ADMIN_PASSWORD);
+            root.readUntil("381", Duration.ofSeconds(5));
+            bob.registerAndAwaitWelcome("bob", "bob");
+
+            assertWhoisShowsRealAddressWithoutSeparateReply(query(root, "WHOIS root"), "root");
+            assertWhoisShowsRealAddressWithoutSeparateReply(query(root, "WHOIS bob"), "bob");
+
+            bob.send("QUIT :bye");
+            server.awaitNicknameReleased("bob");
+            var whowas = query(root, "WHOWAS bob");
+            assertThat(whowas).anyMatch(line -> line.contains(" 314 "));
+            assertNoWhoishost(whowas);
         }
     }
 
@@ -61,17 +90,17 @@ class CloakPresentationTest {
             root.send("OPER " + TestServer.ADMIN_USERNAME + " :" + TestServer.ADMIN_PASSWORD);
             root.readUntil("381", Duration.ofSeconds(5));
 
-            String before = whoisHost(alice, "bob");
+            String before = hostFrom311(whoisReplies(alice, "bob"));
             assertThat(before).matches("user-[0-9a-f]{16}");
             root.send("EXTENSION DISABLE cloak");
             assertThat(root.readUntil("NOTICE", Duration.ofSeconds(5)))
                     .contains("cloak is now disabled");
-            assertThat(whoisHost(alice, "bob")).isEqualTo("127.0.0.1");
+            assertThat(hostFrom311(whoisReplies(alice, "bob"))).isEqualTo("127.0.0.1");
             root.send("EXTENSION ENABLE cloak");
             assertThat(root.readUntil("NOTICE", Duration.ofSeconds(5)))
                     .contains("cloak is now enabled");
 
-            String after = whoisHost(alice, "bob");
+            String after = hostFrom311(whoisReplies(alice, "bob"));
             assertThat(after).matches("user-[0-9a-f]{16}").isEqualTo(before);
         }
     }
@@ -87,14 +116,14 @@ class CloakPresentationTest {
             bob.registerAndAwaitWelcome("bob", "bob");
             root.send("OPER " + TestServer.ADMIN_USERNAME + " :" + TestServer.ADMIN_PASSWORD);
             root.readUntil("381", Duration.ofSeconds(5));
-            String before = whoisHost(alice, "bob");
+            String before = hostFrom311(whoisReplies(alice, "bob"));
             assertThat(before).matches("user-[0-9a-f]{16}");
 
             reloadCloak(server, root, false);
-            assertThat(whoisHost(alice, "bob")).isEqualTo("127.0.0.1");
+            assertThat(hostFrom311(whoisReplies(alice, "bob"))).isEqualTo("127.0.0.1");
             reloadCloak(server, root, true);
 
-            String after = whoisHost(alice, "bob");
+            String after = hostFrom311(whoisReplies(alice, "bob"));
             assertThat(after).matches("user-[0-9a-f]{16}").isEqualTo(before);
         }
     }
@@ -109,12 +138,36 @@ class CloakPresentationTest {
         root.readUntil("382", Duration.ofSeconds(5));
     }
 
-    private static String whoisHost(RawIrcClient requester, String target) throws Exception {
+    private static java.util.List<String> whoisReplies(RawIrcClient requester, String target)
+            throws Exception {
         requester.send("WHOIS " + target);
-        String reply = requester.readUntil("311", Duration.ofSeconds(5));
-        requester.readUntil("318", Duration.ofSeconds(5));
+        return requester.readThroughPong(Duration.ofSeconds(5));
+    }
+
+    private static String hostFrom311(java.util.List<String> replies) {
+        String reply =
+                replies.stream().filter(line -> line.contains(" 311 ")).findFirst().orElseThrow();
         String[] fields = reply.split("\\s+", 7);
         assertThat(fields).hasSizeGreaterThan(5);
         return fields[5];
+    }
+
+    private static java.util.List<String> query(RawIrcClient requester, String command)
+            throws Exception {
+        requester.send(command);
+        return requester.readThroughPong(Duration.ofSeconds(5));
+    }
+
+    private static void assertNoWhoishost(java.util.List<String> replies) {
+        assertThat(replies).noneMatch(line -> line.contains(" 378 "));
+    }
+
+    private static void assertWhoisShowsRealAddressWithoutSeparateReply(
+            List<String> replies, String target) {
+        assertThat(replies)
+                .anyMatch(line ->
+                        line.contains(" 311 root " + target + " ") && line.contains("127.0.0.1"));
+        assertThat(replies).anyMatch(line -> line.contains(" 318 root " + target + " "));
+        assertNoWhoishost(replies);
     }
 }

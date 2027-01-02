@@ -38,7 +38,8 @@ import org.slf4j.LoggerFactory;
  * <p>A hostname an extension returns is cut to {@link ServerConfiguration#PRESENTED_HOST_MAX_BYTES}
  * bytes, the host term the configuration's reply budget assumes. An extension that throws, or
  * returns no usable value, never fails the caller: the host shown is {@code hidden.invalid}. The
- * fallback is never the real hostname, which is the address a cloak exists to hide.
+ * fallback is never the real hostname. Authorized {@code WHOIS}/{@code WHOWAS} replies may send the
+ * session's stored real address separately under their command-specific access rules.
  */
 public final class PresentedIdentity {
 
@@ -112,7 +113,9 @@ public final class PresentedIdentity {
             return null;
         }
         String shown = host == null ? "" : bounded(host, extension);
-        if (shown.isEmpty() || shown.codePoints().anyMatch(PresentedIdentity::breaksLine)) {
+        if (shown.isEmpty()
+                || shown.startsWith(":")
+                || shown.codePoints().anyMatch(PresentedIdentity::breaksLine)) {
             warnFailed(extension, "unusable value");
             return null;
         }

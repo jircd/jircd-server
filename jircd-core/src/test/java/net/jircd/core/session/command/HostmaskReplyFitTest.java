@@ -92,8 +92,13 @@ class HostmaskReplyFitTest {
     }
 
     private static ClientSession user(String nick, ByteArrayOutputStream sink, String realname) {
+        return user(nick, sink, realname, "203.0.113.7");
+    }
+
+    private static ClientSession user(
+            String nick, ByteArrayOutputStream sink, String realname, String realHostname) {
         ClientSession session =
-                new ClientSession(nick, "203.0.113.7", RateLimitBucket.withDefaults());
+                new ClientSession(nick, realHostname, RateLimitBucket.withDefaults());
         session.setNickname(nick);
         session.setIdent("界".repeat(ServerConfiguration.IDENT_MAX_CHARS));
         session.setRealname(realname);
@@ -134,8 +139,10 @@ class HostmaskReplyFitTest {
         MultiPrefixStub.enableIn(extensions);
         ByteArrayOutputStream ownerOut = new ByteArrayOutputStream();
         ByteArrayOutputStream askerOut = new ByteArrayOutputStream();
-        ClientSession owner = user("o".repeat(nick), ownerOut, "");
+        String maximumIpv6Address = "ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff%4294967295";
+        ClientSession owner = user("o".repeat(nick), ownerOut, "", maximumIpv6Address);
         ClientSession asker = user("a".repeat(nick), askerOut, "");
+        asker.grantAdministratorPrivilege();
         owner.setAwayReason("x");
         owner.grantAdministratorPrivilege();
         ChannelRegistry channels = new ChannelRegistry();
@@ -154,7 +161,7 @@ class HostmaskReplyFitTest {
                 new WhowasEntry(
                         "w".repeat(nick),
                         owner.ident(),
-                        "203.0.113.7",
+                        owner.realHostname(),
                         presentedHost,
                         "",
                         Instant.now()));
@@ -194,6 +201,16 @@ class HostmaskReplyFitTest {
         assertThat(wireBytes(only(sent, "314")))
                 .as(only(sent, "314"))
                 .isEqualTo(worst.get("311/314 (WHOIS/WHOWAS)"));
+        List<String> realAddressReplies =
+                sent.stream().filter(line -> line.contains(" 378 ")).toList();
+        assertThat(realAddressReplies).hasSize(2);
+        String longestRealAddressReply =
+                realAddressReplies.stream()
+                        .filter(line -> line.contains(":was connecting from "))
+                        .findFirst()
+                        .orElseThrow();
+        assertThat(wireBytes(longestRealAddressReply))
+                .isEqualTo(worst.get("378 (WHOIS/WHOWAS real address)"));
         assertThat(wireBytes(only(sent, "302")))
                 .as(only(sent, "302"))
                 .isEqualTo(worst.get("302 (USERHOST)"));

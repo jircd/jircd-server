@@ -80,45 +80,6 @@ class WhowasCommandTest {
     }
 
     @Test
-    void whowasReturnsTheCloakedHostnameToNonAdministratorsAndTheRealOneToAdministrators()
-            throws Exception {
-        try (TestServer server = TestServer.start(TestServer.adminAndCloakEnabledYaml());
-                RawIrcClient admin = RawIrcClient.connectPlaintext(server.plaintextPort());
-                RawIrcClient bob = RawIrcClient.connectPlaintext(server.plaintextPort())) {
-
-            admin.registerAndAwaitWelcome("admin", "admin");
-            admin.send("OPER " + TestServer.ADMIN_USERNAME + " :" + TestServer.ADMIN_PASSWORD);
-            admin.readUntil("381", Duration.ofSeconds(5));
-            bob.registerAndAwaitWelcome("bob", "bob");
-
-            String cloakedHostname;
-            try (RawIrcClient carol = RawIrcClient.connectPlaintext(server.plaintextPort())) {
-                carol.registerAndAwaitWelcome("carol", "carol");
-                // bob (neither carol herself nor an administrator) looks her up while she's still
-                // connected, to capture the cloaked value a non-privileged observer actually sees —
-                // a self-lookup (carol WHOIS-ing herself) would bypass cloak entirely (FR-038) and
-                // defeat the point of this test.
-                bob.send("WHOIS carol");
-                String whoisUser = bob.readUntil("311", Duration.ofSeconds(5));
-                cloakedHostname =
-                        whoisUser.split(" ")[5]; // :server 311 bob carol ident <host> * :real
-                bob.readUntil("318", Duration.ofSeconds(5)); // RPL_ENDOFWHOIS
-                carol.send("QUIT :bye");
-            }
-            server.awaitNicknameReleased("carol");
-
-            bob.send("WHOWAS carol");
-            String bobSees = bob.readUntil("314", Duration.ofSeconds(5));
-            assertThat(bobSees).contains(cloakedHostname);
-            assertThat(bobSees).doesNotContain("127.0.0.1");
-
-            admin.send("WHOWAS carol");
-            String adminSees = admin.readUntil("314", Duration.ofSeconds(5));
-            assertThat(adminSees).contains("127.0.0.1");
-        }
-    }
-
-    @Test
     void repeatedNicknameReturnsTheMostRecentDisconnection() throws Exception {
         try (TestServer server = TestServer.start();
                 RawIrcClient alice = RawIrcClient.connectPlaintext(server.plaintextPort())) {

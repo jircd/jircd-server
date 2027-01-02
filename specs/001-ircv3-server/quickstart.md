@@ -297,20 +297,20 @@ full example schema in `contracts/server-configuration.md`, enabling
 
 1. As `alice` (connected, registered, not privileged), send `WHOIS`
    (no target).
-   - **Expected**: `311 RPL_WHOISUSER` showing alice's own real
-     hostname/IP, then `318 RPL_ENDOFWHOIS` — even if the `cloak`
-     extension is currently enabled and obscuring alice's hostname from
-     everyone else (FR-038 case 1).
+   - **Expected**: `311 RPL_WHOISUSER` showing alice's presented hostname,
+     then `378 RPL_WHOISHOST` with her real hostname/IP when `cloak` is
+     enabled, then `318 RPL_ENDOFWHOIS`. With `cloak` disabled, the values
+     are equal and no `378` is sent (FR-038).
 2. As `bob` (connected, registered, not privileged, and not alice), send
    `WHOIS alice`.
    - **Expected**: `311` shows alice's *presented* hostname — the same
      value bob already sees in alice's message prefixes (cloaked if
-     `cloak` is enabled, real otherwise) — never alice's real hostname/IP
-     if it differs from that (FR-038 case 3).
+     `cloak` is enabled, real otherwise) — and no `378` line (FR-038).
 3. As a privileged session (per Story 6's `OPER`), send `WHOIS alice`.
-   - **Expected**: `311` shows alice's real, unobfuscated hostname/IP,
-     regardless of `cloak` state (FR-038 case 2) — the same value
-     `WHOHOST alice` would return.
+   - **Expected**: `311` shows alice's presented hostname and is followed
+     by `378` with her real hostname/IP when they differ, regardless of
+     `cloak` state (FR-038). `WHOHOST alice` remains an administrator-only
+     real-address lookup.
 4. Send `WHOIS nonexistent-nick`.
    - **Expected**: `401 ERR_NOSUCHNICK`, no user data returned.
 5. Have alice and bob both `JOIN #lobby` (from Story 1). As a third
