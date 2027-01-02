@@ -128,6 +128,12 @@ public record ServerConfiguration(
                 logging);
     }
 
+    /**
+     * Creates a configuration with defensive copies of its collections, so later changes to the
+     * arguments have no effect. Throws {@link IllegalArgumentException} when {@code
+     * whowasMaxAgeSeconds} is outside {@link #WHOWAS_MAX_AGE_SECONDS_FLOOR} to {@link
+     * #WHOWAS_MAX_AGE_SECONDS_CEILING} seconds (60 to 604,800 seconds).
+     */
     public ServerConfiguration {
         if (whowasMaxAgeSeconds < WHOWAS_MAX_AGE_SECONDS_FLOOR
                 || whowasMaxAgeSeconds > WHOWAS_MAX_AGE_SECONDS_CEILING) {

@@ -46,8 +46,8 @@ class JircdServerApplicationShutdownTest {
     @Test
     void whowasCleanupThreadStartsAndStopsWithTheServer() throws Exception {
         JircdServerApplication application = application();
-        application.start();
         try {
+            application.start();
             assertThat(awaitCleanupThread(true, Duration.ofSeconds(2))).isTrue();
             application.stop();
             assertThat(awaitCleanupThread(false, Duration.ofSeconds(2))).isTrue();
@@ -78,10 +78,13 @@ class JircdServerApplicationShutdownTest {
                     };
             JircdServerApplication application =
                     new JircdServerApplication(config, System::nanoTime, threadFactory);
-            assertThatThrownBy(application::start).isInstanceOf(IOException.class);
-
-            assertThat(factoryCalls).hasValue(1);
-            assertThat(awaitCleanupThread(false, Duration.ofMillis(100))).isTrue();
+            try {
+                assertThatThrownBy(application::start).isInstanceOf(IOException.class);
+                assertThat(factoryCalls).hasValue(1);
+                assertThat(awaitCleanupThread(false, Duration.ofMillis(100))).isTrue();
+            } finally {
+                application.stop();
+            }
         }
     }
 
@@ -132,8 +135,8 @@ class JircdServerApplicationShutdownTest {
                                 + port
                                 + "\n    bindAddress: 127.0.0.1\n    tls: false\n");
         JircdServerApplication application = new JircdServerApplication(config);
-        application.start();
         try {
+            application.start();
             assertThatThrownBy(application::start).isInstanceOf(IOException.class);
             assertThat(awaitCleanupThread(true, Duration.ofSeconds(2))).isTrue();
         } finally {
@@ -145,8 +148,8 @@ class JircdServerApplicationShutdownTest {
     @Test
     void shutdownStopsTheWhowasCleanupThread() throws Exception {
         JircdServerApplication application = application();
-        application.start();
         try {
+            application.start();
             assertThat(awaitCleanupThread(true, Duration.ofSeconds(2))).isTrue();
             application.shutdown("test shutdown", Duration.ofSeconds(2));
             assertThat(awaitCleanupThread(false, Duration.ofSeconds(2))).isTrue();
