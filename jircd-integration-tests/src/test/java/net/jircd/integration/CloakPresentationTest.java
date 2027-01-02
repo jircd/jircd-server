@@ -19,6 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import java.nio.file.Files;
 import java.time.Duration;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class CloakPresentationTest {
@@ -66,8 +67,8 @@ class CloakPresentationTest {
             root.readUntil("381", Duration.ofSeconds(5));
             bob.registerAndAwaitWelcome("bob", "bob");
 
-            assertNoWhoishost(query(root, "WHOIS root"));
-            assertNoWhoishost(query(root, "WHOIS bob"));
+            assertWhoisShowsRealAddressWithoutSeparateReply(query(root, "WHOIS root"), "root");
+            assertWhoisShowsRealAddressWithoutSeparateReply(query(root, "WHOIS bob"), "bob");
 
             bob.send("QUIT :bye");
             server.awaitNicknameReleased("bob");
@@ -159,5 +160,14 @@ class CloakPresentationTest {
 
     private static void assertNoWhoishost(java.util.List<String> replies) {
         assertThat(replies).noneMatch(line -> line.contains(" 378 "));
+    }
+
+    private static void assertWhoisShowsRealAddressWithoutSeparateReply(
+            List<String> replies, String target) {
+        assertThat(replies)
+                .anyMatch(line ->
+                        line.contains(" 311 root " + target + " ") && line.contains("127.0.0.1"));
+        assertThat(replies).anyMatch(line -> line.contains(" 318 root " + target + " "));
+        assertNoWhoishost(replies);
     }
 }

@@ -752,7 +752,7 @@ reveals the real address.
   resolution FR-038 defines, this indication is visible to *any* querying
   client, not gated by administrator privilege or self-lookup, matching
   standard IRC's `WHOIS` behavior (an operator's status is public
-  information; their real hostname is not in the ordinary identity field).
+  information; when `cloak` is enabled, their real hostname is not in the ordinary identity field).
 - **FR-038**: User-lookup replies MUST use the presented hostname in their
   ordinary identity fields: `311 RPL_WHOISUSER`, `314 RPL_WHOWASUSER`,
   `352 RPL_WHOREPLY`, and `302 RPL_USERHOST`. The presented value is the
@@ -764,8 +764,11 @@ reveals the real address.
   administrator querying `WHOWAS` MUST receive `378` immediately after
   each matching `314` when those values differ; a historical nickname
   does not establish self-identity. The `378` reply text identifies the
-  real address. No other requester or lookup command may receive that
-  address through these replies. Sample a live presented value once for
+  real address. No unauthorized requester receives a separate `378` line.
+  Ordinary fields equal the real address when `cloak` is disabled. A
+  WHOWAS entry keeps the presented value from disconnect time, so a record
+  made while `cloak` is disabled continues to show the real address in
+  `314` after a later enable and has no `378`. Sample a live presented value once for
   each `WHOIS` reply and use it both in `311` and to decide whether `378`
   is needed; `WHOWAS` uses its saved disconnect snapshot. If presentation
   fails, use the existing placeholder in the ordinary identity field and
@@ -1399,7 +1402,11 @@ reveals the real address.
   host required — with the same effect and timing as SC-005.
 - **SC-010**: Across repeated testing, every ordinary hostname field in
   `WHOIS`, `WHOWAS`, `WHO`, and `USERHOST` returns the target's presented
-  hostname. No unauthorized requester receives the target's real address.
+  hostname. A separate real-address `378` is restricted to self-requesters
+  and administrators for WHOIS, and administrators for WHOWAS; ordinary
+  fields equal the real address when `cloak` is disabled. WHOWAS keeps the
+  presented value from disconnect time, including a real address captured
+  while `cloak` was disabled.
   A self-requester or administrator gets that address on `378` after
   `311` for `WHOIS`; only an administrator gets it on `378` after each
   `314` for `WHOWAS`, and only when the address differs from the presented

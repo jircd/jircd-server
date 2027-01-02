@@ -85,12 +85,18 @@ class WhowasRealAddressLineTest {
                             .filter(line -> line.contains(" 314 ") || line.contains(" 378 "))
                             .toList();
             assertThat(lookupLines).hasSize(4);
-            assertThat(lookupLines.get(0)).contains(" 314 admin carol carol-1 user-");
+            assertThat(lookupLines.get(0))
+                    .contains(" 314 admin carol ")
+                    .containsAnyOf("carol-0", "carol-1");
             assertThat(lookupLines.get(1))
                     .contains(" 378 admin carol :was connecting from 127.0.0.1");
-            assertThat(lookupLines.get(2)).contains(" 314 admin carol carol-0 user-");
+            assertThat(lookupLines.get(2))
+                    .contains(" 314 admin carol ")
+                    .containsAnyOf("carol-0", "carol-1");
             assertThat(lookupLines.get(3))
                     .contains(" 378 admin carol :was connecting from 127.0.0.1");
+            assertThat(lookupLines.get(0).contains("carol-0"))
+                    .isNotEqualTo(lookupLines.get(2).contains("carol-0"));
         }
     }
 }

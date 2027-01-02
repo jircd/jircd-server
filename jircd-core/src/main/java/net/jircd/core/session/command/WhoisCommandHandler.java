@@ -78,6 +78,7 @@ public final class WhoisCommandHandler implements CommandHandler {
             target = found.get();
         }
 
+        String targetNickname = target.nickname();
         boolean maySeeRealHostname = target == session || session.isAdministrator();
         String hostname = PresentedIdentity.displayHostname(target, extensionRegistry);
 
@@ -85,7 +86,7 @@ public final class WhoisCommandHandler implements CommandHandler {
                 session,
                 serverName.get(),
                 NumericReply.RPL_WHOISUSER,
-                List.of(target.nickname(), target.ident(), hostname, "*"),
+                List.of(targetNickname, target.ident(), hostname, "*"),
                 target.realname());
 
         String realHostname = target.realHostname();
@@ -94,7 +95,7 @@ public final class WhoisCommandHandler implements CommandHandler {
                     session,
                     serverName.get(),
                     NumericReply.RPL_WHOISHOST,
-                    List.of(target.nickname()),
+                    List.of(targetNickname),
                     "is connecting from " + realHostname);
         }
 
@@ -102,7 +103,7 @@ public final class WhoisCommandHandler implements CommandHandler {
                 session,
                 serverName.get(),
                 NumericReply.RPL_WHOISSERVER,
-                List.of(target.nickname(), serverName.get()),
+                List.of(targetNickname, serverName.get()),
                 "jircd IRC server");
 
         if (target.isAway()) {
@@ -110,7 +111,7 @@ public final class WhoisCommandHandler implements CommandHandler {
                     session,
                     serverName.get(),
                     NumericReply.RPL_AWAY,
-                    List.of(target.nickname()),
+                    List.of(targetNickname),
                     target.awayReason());
         }
 
@@ -119,7 +120,7 @@ public final class WhoisCommandHandler implements CommandHandler {
                     session,
                     serverName.get(),
                     NumericReply.RPL_WHOISOPERATOR,
-                    List.of(target.nickname()),
+                    List.of(targetNickname),
                     "is an IRC operator");
         }
 
@@ -127,7 +128,7 @@ public final class WhoisCommandHandler implements CommandHandler {
                 session,
                 serverName.get(),
                 NumericReply.RPL_ENDOFWHOIS,
-                List.of(target.nickname()),
+                List.of(targetNickname),
                 "End of /WHOIS list");
     }
 }

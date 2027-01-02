@@ -125,10 +125,11 @@ whose Full Numeric Catalog already reserves every numeric this feature claims (`
   retained entry), extended leniently to a malformed
   one too. No server parameter is accepted (this server has no server-to-server interface,
   `001-ircv3-server` FR-021).
-- `314 RPL_WHOWASUSER` always uses the presented (cloaked, if `cloak` was active) value
-  snapshotted at disconnect time. An administrator additionally receives `378 RPL_WHOISHOST`
-  immediately after each `314` when the real and presented values differ. A historical nickname
-  does not establish self-identity, so no non-administrator receives the real address.
+- `314 RPL_WHOWASUSER` always uses the presented value snapshotted at disconnect time: the
+  cloaked value if `cloak` was active, otherwise the real address. An administrator additionally
+  receives `378 RPL_WHOISHOST` immediately after each `314` when the real and presented values
+  differ. A historical nickname does not establish self-identity, so no non-administrator receives
+  a separate `378` line.
 
 ## Tag-Only Messages
 
